@@ -29,7 +29,7 @@ p, li { max-width: 68ch; }
 code { font: 0.88em/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--codigo);
   padding: 1px 5px; border-radius: 4px; }
 pre { background: var(--codigo); border: 1px solid var(--linea); border-radius: 8px; padding: 14px 16px;
-  overflow-x: auto; position: relative; margin: 12px 0 18px; }
+  overflow-x: auto; position: relative; margin: 12px 0 18px; padding-right: 84px; }
 pre code { background: none; padding: 0; font-size: 0.86rem; white-space: pre; }
 pre button.copiar { position: absolute; top: 8px; right: 8px; font: 12px system-ui, sans-serif; padding: 3px 9px;
   border-radius: 5px; border: 1px solid var(--linea); background: var(--papel); color: var(--suave); cursor: pointer; }
@@ -65,6 +65,12 @@ header.portada { background: var(--papel); border-bottom: 1px solid var(--linea)
 .btn.pri { background: var(--acento); color: #fff; }
 .btn.sec { background: var(--papel); color: var(--tinta); border: 1px solid var(--linea); }
 .btn.grande { font-size: 1.08rem; padding: 16px 26px; }
+.pestanas { display: flex; gap: 6px; margin: 22px 0 6px; border-bottom: 1px solid var(--linea); }
+.pestanas a { padding: 10px 18px; text-decoration: none; color: var(--suave); font-weight: 600;
+  border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; margin-bottom: -1px; }
+.pestanas a.aqui { color: var(--tinta); background: var(--papel); border-color: var(--linea); }
+.cmd h3 { margin: 26px 0 2px; font-size: 1.02rem; }
+.cmd p { margin: 2px 0; color: var(--suave); font-size: 0.93rem; }
 .btn[disabled] { opacity: 0.4; cursor: default; }
 
 /* pasos */
@@ -152,8 +158,9 @@ function portada() {
           <small>Se instalan juntas; luego usas lo que quieras.</small></label>
       </div></div>
     <div class="botones-so">
-      <button class="btn pri grande" data-so="windows">Instalar en Windows</button>
-      <button class="btn pri grande" data-so="unix">Instalar en Linux o Mac</button>
+      <button class="btn pri grande" data-so="windows">Windows paso a paso</button>
+      <button class="btn pri grande" data-so="unix">Linux|Mac paso a paso</button>
+      <a class="btn sec grande" href="#/comandos">Dame los comandos</a>
     </div>
     <div class="caja" style="margin-top:22px">
       <h3>¿Windows y prefieres no complicarte? Instalador fácil</h3>
@@ -460,6 +467,77 @@ const PASOS = [
   <p>¿Otro problema? Avísalo en <a href="${REPO}/issues">${REPO.replace("https://", "")}/issues</a>, sin pegar tus claves.</p>`}},
 ];
 
+// ------------------------------------------------------------------ solo los comandos
+const PS_ZIP = "cd $HOME; Invoke-WebRequest " + ZIP + " -OutFile ct.zip; Expand-Archive -Force ct.zip $env:TEMP\\ct; " +
+  "New-Item -Force -ItemType Directory comics-telegram | Out-Null; " +
+  "Copy-Item -Recurse -Force $env:TEMP\\ct\\comics-telegram-main\\* comics-telegram; Remove-Item -Recurse ct.zip, $env:TEMP\\ct";
+const COMANDOS = {
+  unix: [
+    ["Lo necesario", "git, Python 3.10+ y Tk (Tk solo para el asistente con ventanas). Uno según tu sistema:", [
+      "sudo apt install git python3 python3-venv python3-tk",
+      "sudo dnf install git python3 python3-tkinter",
+      "sudo pacman -S --needed git python tk",
+      "brew install git python python-tk"]],
+    ["Portadas de .cbr y .pdf (opcional, sin Komga)", "Uno según tu sistema:", [
+      "sudo apt install 7zip unrar poppler-utils",
+      "sudo dnf install p7zip p7zip-plugins poppler-utils",
+      "sudo pacman -S --needed 7zip unrar poppler",
+      "brew install sevenzip poppler"]],
+    ["Descargar e instalar", "", ["cd ~ && git clone https://github.com/volteret4/comics-telegram.git && cd comics-telegram && ./instalar.sh"]],
+    ["Configurar", "Con el asistente (pregunta cada dato e inicia la sesión de Telegram), o a mano editando el .env:", [
+      "cd ~/comics-telegram && .venv/bin/python asistente.py",
+      "nano ~/comics-telegram/envio/.env"]],
+    ["Sesión de Telegram (si configuraste a mano)", "", ["cd ~/comics-telegram && ./sesion_telegram.sh"]],
+    ["Arrancar", "Se abre en http://localhost:8796", ["cd ~/comics-telegram && ./iniciar.sh"]],
+    ["Que arranque sola (Linux, opcional)", "", [
+      "mkdir -p ~/.config/systemd/user && cp ~/comics-telegram/envio/comics-envio.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now comics-envio"]],
+    ["Actualizar", "Tu configuración, la sesión y los datos no se tocan.", ["cd ~/comics-telegram && git pull && ./instalar.sh"]],
+  ],
+  windows: [
+    ["Todo de una vez", "Baja el instalador fácil y lo abre (Python, programa y asistente con ventanas).", [
+      "Invoke-WebRequest https://volteret4.github.io/comics-telegram/Instalador-Comics-Telegram.bat -OutFile $env:TEMP\\instalar-ct.bat; & $env:TEMP\\instalar-ct.bat"]],
+    ["O por partes: Python", "Si ya tienes Python 3.10 o más nuevo, sáltalo. Luego cierra y vuelve a abrir PowerShell.", [
+      "winget install -e --id Python.Python.3.12"]],
+    ["Portadas de .cbr (opcional, sin Komga)", "", ["winget install -e --id 7zip.7zip"]],
+    ["Descargar", "Deja el programa en tu carpeta de usuario (comics-telegram).", [PS_ZIP]],
+    ["Instalar", "", ["cd $HOME\\comics-telegram; .\\instalar.bat"]],
+    ["Configurar", "Con el asistente (pregunta cada dato e inicia la sesión de Telegram), o a mano en el Bloc de notas:", [
+      "cd $HOME\\comics-telegram; .\\configurar.bat",
+      "notepad $HOME\\comics-telegram\\envio\\.env"]],
+    ["Sesión de Telegram (si configuraste a mano)", "", ["cd $HOME\\comics-telegram; .\\sesion_telegram.bat"]],
+    ["Arrancar", "Se abre en http://localhost:8796", ["cd $HOME\\comics-telegram; .\\iniciar.bat"]],
+    ["Actualizar", "Tu configuración, la sesión y los datos no se tocan.", [PS_ZIP + "; cd $HOME\\comics-telegram; .\\instalar.bat"]],
+  ],
+};
+
+function comandos(so) {
+  document.title = "Comandos · Komga ⇄ Telegram";
+  $("#app").innerHTML = `
+  <div class="barra-sup"><div class="ancho"><a class="inicio" href="#/">Komga ⇄ Telegram</a>
+    <span class="eleg">Solo los comandos</span></div></div>
+  <main class="ancho cmd">
+    <nav class="pestanas">
+      <a href="#/comandos/unix" class="${so === "unix" ? "aqui" : ""}">Linux|Mac</a>
+      <a href="#/comandos/windows" class="${so === "windows" ? "aqui" : ""}">Windows</a>
+    </nav>
+    ${so === "windows" ? "<p>En <b>PowerShell</b> (menú Inicio › escribe «PowerShell»).</p>" : "<p>En una <b>terminal</b>.</p>"}
+    ${COMANDOS[so].map(([t, nota, cmds]) => `<h3>${esc(t)}</h3>${nota ? `<p>${esc(nota)}</p>` : ""}${cmds.map(cod).join("")}`).join("")}
+    <p style="margin:30px 0 60px">¿Qué es cada dato del <code>.env</code>? Mira el paso a paso:
+      <a href="#/${so}/carpetas/ambas/1">${so === "windows" ? "Windows" : "Linux|Mac"} paso a paso</a>.</p>
+  </main>`;
+  botonesCopiar();
+}
+
+function botonesCopiar() {
+  for (const pre of document.querySelectorAll("pre")) {
+    const b = document.createElement("button");
+    b.className = "copiar"; b.textContent = "Copiar";
+    b.onclick = () => navigator.clipboard.writeText(pre.querySelector("code").innerText)
+      .then(() => { b.textContent = "Copiado"; setTimeout(() => b.textContent = "Copiar", 1500); });
+    pre.append(b);
+  }
+}
+
 function pasoPagina(so, bib, ver, n) {
   const c = {so, bib, ver, win: so === "windows", komga: bib === "komga",
              env: ver !== "recibir", rec: ver !== "enviar"};
@@ -486,18 +564,15 @@ function pasoPagina(so, bib, ver, n) {
       ${pasos.map((q, i) => `<li><a href="${base}${i + 1}" class="${i + 1 === n ? "aqui" : ""}">${esc(q.t)}</a></li>`).join("")}
     </ol></details>
   </main>`;
-  for (const pre of document.querySelectorAll("pre")) {
-    const b = document.createElement("button");
-    b.className = "copiar"; b.textContent = "Copiar";
-    b.onclick = () => navigator.clipboard.writeText(pre.querySelector("code").innerText)
-      .then(() => { b.textContent = "Copiado"; setTimeout(() => b.textContent = "Copiar", 1500); });
-    pre.append(b);
-  }
+  botonesCopiar();
 }
 
 function ruta() {
   const m = location.hash.match(/^#\/(windows|unix)\/(komga|carpetas)\/(enviar|recibir|ambas)\/(\d+)$/);
-  if (m) pasoPagina(m[1], m[2], m[3], +m[4]); else portada();
+  const k = location.hash.match(/^#\/comandos(?:\/(unix|windows))?$/);
+  if (m) pasoPagina(m[1], m[2], m[3], +m[4]);
+  else if (k) comandos(k[1] || (/Windows/i.test(navigator.userAgent) ? "windows" : "unix"));
+  else portada();
   scrollTo(0, 0);
 }
 addEventListener("hashchange", ruta);

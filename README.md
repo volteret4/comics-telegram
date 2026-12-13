@@ -13,7 +13,7 @@ carpetas, una por serie.
 
 No hace falta que el ordenador esté siempre encendido: al arrancar la web lee lo que llegó mientras estaba apagada.
 
-**Tutorial paso a paso, adaptado a tu sistema, a tu biblioteca y a lo que quieras instalar:
+**Tutorial paso a paso (Windows o Linux|Mac), adaptado a tu biblioteca y a lo que quieras instalar, o solo los comandos para copiar:
 https://volteret4.github.io/comics-telegram/**
 
 ## Instalador fácil para Windows
