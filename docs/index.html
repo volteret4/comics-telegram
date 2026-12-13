@@ -155,6 +155,19 @@ function portada() {
       <button class="btn pri grande" data-so="windows">Instalar en Windows</button>
       <button class="btn pri grande" data-so="unix">Instalar en Linux o Mac</button>
     </div>
+    <div class="caja" style="margin-top:22px">
+      <h3>¿Windows y prefieres no complicarte? Instalador fácil</h3>
+      <p>Un solo archivo que lo hace todo: instala Python si falta, descarga el programa y abre un asistente con
+        ventanas que te pregunta lo necesario paso a paso (con ejemplos), entra en tu Telegram y te deja un acceso
+        directo en el escritorio.</p>
+      <ol>
+        <li><a href="Instalador-Comics-Telegram.bat" download><b>Descarga el instalador</b></a> y ábrelo con doble clic.</li>
+        <li>Si Windows avisa «Windows protegió su PC», pulsa <b>Más información › Ejecutar de todas formas</b>
+          (sale con cualquier programa que no venga de una tienda).</li>
+        <li>Sigue las ventanas. Para cambiar algo más adelante: <code>configurar.bat</code> en la carpeta del programa
+          (<code>%USERPROFILE%\\comics-telegram</code>). Volver a abrir el instalador lo actualiza sin borrar tu configuración.</li>
+      </ol>
+    </div>
   </main>
   <footer><div class="ancho">Código: <a href="${REPO}">${REPO.replace("https://", "")}</a></div></footer>`;
   document.querySelectorAll("[data-so]").forEach(b => b.onclick = () => {
@@ -175,7 +188,9 @@ const PASOS = [
     <li>Queda una carpeta <code>comics-telegram-main</code>. Puedes renombrarla a <code>comics-telegram</code>. Esa es
       <b>la carpeta del programa</b>: todos los pasos siguientes se hacen dentro de ella.</li>
   </ol>
-  <div class="nota"><p>No la pongas dentro de OneDrive si puedes evitarlo: a veces bloquea archivos mientras se usan.</p></div>` : `
+  <div class="nota"><p>No la pongas dentro de OneDrive si puedes evitarlo: a veces bloquea archivos mientras se usan.</p></div>
+  <div class="nota"><p>¿Prefieres que se haga solo? En la <a href="#/">portada</a> está el <b>instalador fácil</b>, que hace
+    todos estos pasos con ventanas.</p></div>` : `
   <p>Abre una <b>terminal</b> (en Mac: <em>Aplicaciones › Utilidades › Terminal</em>) y copia esto:</p>
   ${cod("cd ~ && git clone https://github.com/volteret4/comics-telegram.git && cd comics-telegram")}
   <p>Si te dice que no conoce <code>git</code>: en Mac acepta la instalación que te ofrece; en Linux, instálalo

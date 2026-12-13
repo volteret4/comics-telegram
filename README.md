@@ -16,12 +16,23 @@ No hace falta que el ordenador esté siempre encendido: al arrancar la web lee l
 **Tutorial paso a paso, adaptado a tu sistema, a tu biblioteca y a lo que quieras instalar:
 https://volteret4.github.io/comics-telegram/**
 
+## Instalador fácil para Windows
+
+Descarga [Instalador-Comics-Telegram.bat](https://volteret4.github.io/comics-telegram/Instalador-Comics-Telegram.bat)
+y ábrelo: instala Python si falta (winget), baja el programa a `%USERPROFILE%\comics-telegram`, prepara lo que
+necesita y abre un **asistente con ventanas** (`asistente.py`) que pregunta cada dato explicando para qué sirve y con
+ejemplos, inicia la sesión de Telegram y crea un acceso directo en el escritorio. Para cambiar la configuración:
+`configurar.bat`. Volver a abrir el instalador actualiza el programa sin tocar tu configuración.
+
+El asistente también va en Linux y Mac (`.venv/bin/python asistente.py`; necesita Tk: `python3-tk` en Debian/Ubuntu,
+`python-tk` en Homebrew).
+
 ## Resumen rápido
 
 | | Windows | Linux o Mac |
 |---|---|---|
 | Instalar | doble clic en `instalar.bat` | `./instalar.sh` |
-| Configurar | `envio\.env` (Bloc de notas) | `envio/.env` |
+| Configurar | `configurar.bat` (asistente) o `envio\.env` | `.venv/bin/python asistente.py` o `envio/.env` |
 | Sesión de Telegram (una vez) | `sesion_telegram.bat` | `./sesion_telegram.sh` (Mac: `.command`) |
 | Arrancar | `iniciar.bat` | `./iniciar.sh` (Mac: `iniciar.command`) |
 
