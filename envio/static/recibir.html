@@ -26,7 +26,7 @@
         <option value="nuevo">No están en Komga</option>
       </select>
     </div>
-    <div class="fila"><span class="mute" id="cuantas"></span><span style="flex:1"></span><button id="ver_fuentes">Canales…</button></div>
+    <div class="fila"><span class="mute" id="cuantas"></span><span style="flex:1"></span><button id="ver_vigilante" title="Series que se vigilan: aviso y descarga automática">Vigilante…</button><button id="ver_fuentes">Canales…</button></div>
     <div id="caja_filtros"></div>
     <div id="lista"></div>
   </div>
@@ -37,6 +37,22 @@
         La primera lectura de cada uno coge los últimos mensajes; después, solo los nuevos.</p>
       <div id="fuentes_lista" class="fuentes"><p class="mute">Cargando tus chats…</p></div>
       <div class="fila"><button class="pri" id="guardar_fuentes">Guardar y leer</button><button id="cerrar_fuentes">Cerrar</button></div>
+    </section>
+    <section id="vig_panel" hidden><h3>Vigilante</h3>
+      <p class="mute">Series que se vigilan en los canales. Cuando llegan archivos nuevos de una que casa (todas las palabras
+        en el título o en los nombres de archivo), te aviso y, si quieres, los descargo solos, siempre a la misma carpeta.
+        Solo cuenta lo que llegue a partir de ahora. Cada cambio se guarda al momento.</p>
+      <p class="mute" id="vig_bot"></p>
+      <div id="vig_lista"></div>
+      <h3>Vigilar otra serie</h3>
+      <div class="fila"><input type="text" id="vig_texto" placeholder="Título o parte del título…" style="flex:1;min-width:180px" autocomplete="off">
+        <select id="vig_fuente"></select></div>
+      <div class="fila"><select id="vig_accion"><option value="avisar">Solo avisar</option><option value="descargar">Avisar y descargar</option></select>
+        <span id="vig_destino" hidden><select id="vig_biblioteca"></select> <span class="mute">/ Telegram /</span>
+        <input type="text" id="vig_carpeta" placeholder="Carpeta (vacía = el texto vigilado)" style="min-width:180px"></span></div>
+      <div class="mute" id="vig_casan"></div>
+      <div class="fila"><button class="pri" id="vig_anadir">Vigilar</button><button id="vig_probar">Probar aviso</button><button id="vig_cerrar">Cerrar</button></div>
+      <h3>Últimos avisos</h3><div id="vig_avisos" class="mute">—</div>
     </section>
     <section id="base_panel" hidden><h3>Base de datos</h3>
       <p class="mute" id="base_info">…</p>
@@ -124,6 +140,8 @@ function pintarLista() {
 // ---------------------------------------------------------------- ficha
 async function abrir(id, desdeLista) {
   document.body.classList.add("ficha");
+  for (const p of ["#vig_panel", "#fuentes_panel", "#base_panel"]) $(p).hidden = true;
+  $("#detalle").hidden = false;
   if (desdeLista && movil.matches && !(history.state && history.state.ficha)) history.pushState({ficha: true}, "", "#" + id);
   else history.replaceState({ficha: true}, "", "#" + id);
   scrollTo(0, 0);
@@ -149,7 +167,8 @@ function pintar() {
       ${otros ? `<div class="mute">${otros}</div>` : ""}
       <div class="mute">${esc(F.fuente_nombre)} · ${esc(F.cuando)}${F.enlace ? ` · <a href="${esc(F.enlace)}" target="_blank" rel="noopener">ver en Telegram</a>` : ""}</div>
       <div class="fila">${F.en_komga ? '<span class="etq ac">ya hay una serie con este título en Komga</span>' : ""}
-        ${archivos.length ? `<span class="etq${hechos === archivos.length ? " ok" : ""}">${hechos}/${archivos.length} descargados</span>` : ""}</div></div></div>
+        ${archivos.length ? `<span class="etq${hechos === archivos.length ? " ok" : ""}">${hechos}/${archivos.length} descargados</span>` : ""}
+        <button id="vigilar_esta" title="Avisar o descargar sola cuando lleguen más">👁 Vigilar</button></div></div></div>
     ${fichaDatos()}
     ${sinopsis() || F.texto ? `<section><h3>Sinopsis</h3><div class="texto">${esc(sinopsis() || "—")}</div>
       <details class="mute"><summary>Pie original</summary><div class="texto">${esc(F.texto)}</div></details></section>` : ""}
@@ -168,6 +187,7 @@ function pintar() {
       : '<p class="mute">Esta ficha no tiene archivos (solo el anuncio).</p>'}
     </section>`;
   if ($("#buscar_datos")) $("#buscar_datos").onclick = buscarDatos;
+  $("#vigilar_esta").onclick = () => verVigilante({texto: (F.datos && F.datos.titulo) || F.titulo, fuente: F.fuente, carpeta: F.carpeta});
   if (!F.datos && !pintar.esperando) {   // se está buscando en segundo plano: mirar otra vez en un rato
     pintar.esperando = setTimeout(async () => { pintar.esperando = null; const id = F.id;
       const n = await api("/api/r/fichas/" + encodeURIComponent(id)).catch(() => null);
@@ -233,7 +253,7 @@ async function descargar() {
 $("#ver_fuentes").onclick = async () => {
   document.body.classList.add("ficha");
   if (movil.matches) history.pushState({ficha: true}, "", location.pathname);
-  $("#fuentes_panel").hidden = false; $("#base_panel").hidden = false; $("#detalle").hidden = true; scrollTo(0, 0);
+  $("#fuentes_panel").hidden = false; $("#base_panel").hidden = false; $("#vig_panel").hidden = true; $("#detalle").hidden = true; scrollTo(0, 0);
   verBase();
   let ds;
   try { ds = await api("/api/r/dialogos"); }
@@ -255,6 +275,89 @@ $("#guardar_fuentes").onclick = async () => {
   catch (e) { return alert(e.message); }
   cerrarFuentes(); estado.leyendo = true; estado();
 };
+
+// ---------------------------------------------------------------- vigilante
+let VIG = [];
+const ACCION = {avisar: "solo avisar", descargar: "avisar y descargar"};
+async function verVigilante(previo) {
+  document.body.classList.add("ficha");
+  if (movil.matches) history.pushState({ficha: true}, "", location.pathname);
+  $("#vig_panel").hidden = false; $("#fuentes_panel").hidden = true; $("#base_panel").hidden = true; $("#detalle").hidden = true;
+  scrollTo(0, 0);
+  if (!BIBLIOTECAS) BIBLIOTECAS = await api("/api/r/bibliotecas").catch(() => []);
+  $("#vig_fuente").innerHTML = '<option value="">En todos los canales</option>' +
+    FUENTES.map(f => `<option value="${esc(f.clave)}">Solo en ${esc(f.nombre)}</option>`).join("");
+  $("#vig_biblioteca").innerHTML = '<option value="" disabled selected>¿A qué biblioteca?</option>' +
+    BIBLIOTECAS.map(b => `<option value="${esc(b.id)}">${esc(b.nombre)}</option>`).join("");
+  if (previo) {
+    $("#vig_texto").value = previo.texto || ""; $("#vig_fuente").value = previo.fuente || "";
+    $("#vig_carpeta").value = previo.carpeta || ""; vigCasan();
+  }
+  await vigCargar();
+  if (previo) $("#vig_texto").focus();
+}
+async function vigCargar() {
+  let d;
+  try { d = await api("/api/r/vigilante"); }
+  catch (e) { $("#vig_lista").innerHTML = `<p class="mute">${esc(e.message)}</p>`; return; }
+  VIG = d.vigias;
+  $("#vig_bot").textContent = d.bot ? "Los avisos llegan por tu bot de Telegram." :
+    "Sin bot (VIGILANTE_BOT_TOKEN en el .env): los avisos van a tus «Mensajes guardados», que no suenan.";
+  vigPintar();
+  $("#vig_avisos").innerHTML = d.avisos.length ? d.avisos.map(a => `<div class="trab ${a.error ? "error" : "ok"}">
+    <b>${esc(a.titulo)}</b> · ${a.n} archivo${a.n > 1 ? "s" : ""} · ${esc(a.fuente)} · ${esc(a.fecha)}
+    <div class="mute">${a.destino ? "Se descarga en " + esc(a.destino) : "Solo aviso"} · vigilado «${esc(a.vigia)}»${a.error ? " · ⚠ " + esc(a.error) : ""}</div>
+    <a href="#" data-ficha="${esc(a.ficha)}">Ver ficha</a></div>`).join("") : "—";
+  document.querySelectorAll("#vig_avisos [data-ficha]").forEach(e => e.onclick = ev => { ev.preventDefault(); cerrarVigilante(); abrir(e.dataset.ficha); });
+}
+function vigPintar() {
+  const fuente = c => (FUENTES.find(f => f.clave === c) || {}).nombre || "un canal que ya no lees";
+  const bib = id => ((BIBLIOTECAS || []).find(b => b.id === id) || {}).nombre || "?";
+  $("#vig_lista").innerHTML = VIG.length ? VIG.map((v, i) => `<div class="fila trab">
+    <div style="flex:1"><b>${esc(v.texto)}</b> <span class="etq${v.accion === "descargar" ? " ac" : ""}">${ACCION[v.accion]}</span>
+      <div class="mute">${v.fuente ? "solo en " + esc(fuente(v.fuente)) : "en todos los canales"}${v.accion === "descargar" ?
+        ` · a ${esc(bib(v.biblioteca))} / Telegram / ${esc(v.carpeta || v.texto)}` : ""} · desde ${esc(v.creado)}</div></div>
+    <button data-quitar="${i}">Quitar</button></div>`).join("") : '<p class="mute">Aún no vigilas ninguna serie.</p>';
+  document.querySelectorAll("[data-quitar]").forEach(b => b.onclick = () => {
+    const v = VIG[+b.dataset.quitar];
+    if (confirm(`¿Dejar de vigilar «${v.texto}»?`)) vigGuardar(VIG.filter(x => x !== v));
+  });
+}
+async function vigGuardar(lista) {
+  try { VIG = (await api("/api/r/vigilante", {method: "PUT", body: JSON.stringify(lista)})).vigias; }
+  catch (e) { alert(e.message); return false; }
+  vigPintar(); return true;
+}
+let tCasan;
+function vigCasan() {
+  clearTimeout(tCasan);
+  tCasan = setTimeout(async () => {
+    const t = $("#vig_texto").value.trim();
+    if (!t) { $("#vig_casan").textContent = ""; return; }
+    const r = await api(`/api/r/vigilante/casan?texto=${encodeURIComponent(t)}&fuente=${encodeURIComponent($("#vig_fuente").value)}`).catch(() => []);
+    $("#vig_casan").textContent = r.length ? `En lo ya leído casaría con ${r.length}${r.length === 30 ? "+" : ""}: ` +
+      r.slice(0, 6).map(x => x.titulo).join(" · ") + (r.length > 6 ? "…" : "") : "En lo ya leído no casa con nada (puede que aún no haya llegado).";
+  }, 300);
+}
+$("#vig_texto").oninput = vigCasan;
+$("#vig_fuente").onchange = vigCasan;
+$("#vig_accion").onchange = () => $("#vig_destino").hidden = $("#vig_accion").value !== "descargar";
+$("#ver_vigilante").onclick = () => verVigilante();
+$("#vig_anadir").onclick = async () => {
+  const v = {texto: $("#vig_texto").value.trim(), fuente: $("#vig_fuente").value, accion: $("#vig_accion").value,
+             biblioteca: $("#vig_biblioteca").value, carpeta: $("#vig_carpeta").value.trim()};
+  if (!v.texto) return $("#vig_texto").focus();
+  if (v.accion === "descargar" && !v.biblioteca) { $("#vig_biblioteca").focus(); return alert("Elige a qué biblioteca se descarga."); }
+  if (await vigGuardar([...VIG, v])) { $("#vig_texto").value = ""; $("#vig_carpeta").value = ""; $("#vig_casan").textContent = ""; }
+};
+$("#vig_probar").onclick = async () => {
+  const b = $("#vig_probar"); b.disabled = true;
+  try { const r = await api("/api/r/vigilante/probar", {method: "POST"}); alert(`Enviado (${r.por}). Mira Telegram.`); }
+  catch (e) { alert(e.message); }
+  b.disabled = false;
+};
+function cerrarVigilante() { $("#vig_panel").hidden = true; $("#detalle").hidden = false; if (!F) verLista(); }
+$("#vig_cerrar").onclick = () => { cerrarVigilante(); if (movil.matches && !F) history.back(); };
 
 // ---------------------------------------------------------------- base de datos
 const NOMBRES = {mensajes: "mensajes", datos: "fichas de datos", descargas: "descargas", lecturas: "canales leídos"};

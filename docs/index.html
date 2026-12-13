@@ -116,8 +116,8 @@ body[data-modo="enviar"] [data-solo="recibir"], body[data-modo="recibir"] [data-
   <div class="version">
     <h3>Telegram → Comic</h3>
     <p>Lee los canales y grupos de Telegram que elijas, junta cada portada con sus archivos en una ficha y
-      la descarga, con un clic, a una biblioteca de Komga. Opcionalmente busca género, edad y autores de cada
-      obra.</p>
+      la descarga, con un clic, a una biblioteca de Komga. Con el <strong>vigilante</strong> te avisa cuando llega
+      una serie que sigues y, si quieres, la descarga sola. Opcionalmente busca género, edad y autores de cada obra.</p>
   </div>
 </div>
 <p>Las dos comparten la pestaña <strong>Galería</strong>: las portadas en rejilla, con buscador y filtros.</p>
@@ -137,6 +137,9 @@ body[data-modo="enviar"] [data-solo="recibir"], body[data-modo="recibir"] [data-
   <li data-solo="recibir">Opcional: una clave gratuita de <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Gemini</a>
     (y, si quieres, de <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener">ComicVine</a>) para
     las fichas de datos: género, edad, autores, editorial…</li>
+  <li data-solo="recibir">Opcional: un <strong>bot de Telegram</strong> propio para los avisos del vigilante. Se crea en un
+    minuto hablando con <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a> (<code>/newbot</code>),
+    que te da su token. Sin bot, los avisos llegan a tus «Mensajes guardados», pero esos no suenan.</li>
 </ul>
 <div class="nota">
   <p><strong>Tu <code>api_hash</code>, tu clave de Komga y la sesión de Telegram son privados.</strong> Van solo en tu
@@ -255,6 +258,21 @@ body[data-modo="enviar"] [data-solo="recibir"], body[data-modo="recibir"] [data-
   <li>La base de datos crece con los mensajes leídos: en <em>Canales… › Base de datos</em> la puedes dejar en los MB
     que quieras. Borra los mensajes más antiguos, nunca lo descargado.</li>
 </ol>
+
+<h3>Vigilante <span class="etq">Recibir › Vigilante…</span></h3>
+<p>Para las series que sigues: cuando llegan archivos nuevos de una de ellas, te avisa y, si quieres, las descarga solas.</p>
+<ol>
+  <li>Si quieres avisos que suenen, pon el token de tu bot en <code>VIGILANTE_BOT_TOKEN</code> (en <code>envio/.env</code>),
+    reinicia la web, <strong>abre tu bot en Telegram y pulsa «Iniciar»</strong> (un bot no puede escribirte antes de eso).</li>
+  <li>En <em>Recibir</em>, pulsa <em>Vigilante…</em> (o <em>👁 Vigilar</em> dentro de una ficha) y escribe el título o una parte.
+    Casa cuando todas sus palabras están en el título o en el nombre de algún archivo, sin importar mayúsculas ni
+    acentos. Debajo ves con qué de lo ya leído casaría.</li>
+  <li>Elige <em>Solo avisar</em> o <em>Avisar y descargar</em>. Para descargar, di a qué biblioteca y, si quieres, a qué
+    carpeta. Todos los números de la serie irán siempre a esa misma carpeta, y así Komga los junta en una sola serie.</li>
+  <li>Pulsa <em>Probar aviso</em> para comprobar que te llegan. Cada cambio se guarda al momento.</li>
+</ol>
+<p>Solo cuenta lo que llega después de dar de alta la serie, y nunca la primera lectura de un canal recién añadido (que es
+  historial). Se comprueba en cada lectura: cada <code>RECIBIR_CADA</code> minutos o al pulsar ↻.</p>
 </section>
 
 <h2 id="seguridad">Seguridad y acceso desde otros dispositivos</h2>
@@ -282,6 +300,8 @@ body[data-modo="enviar"] [data-solo="recibir"], body[data-modo="recibir"] [data-
     disco.</td></tr>
   <tr data-solo="recibir"><td>Descarga pero Komga no la enseña</td><td>Comprueba que el usuario de la web puede escribir
     en la carpeta y que Komga ve la misma carpeta (los volúmenes de Docker).</td></tr>
+  <tr data-solo="recibir"><td>«bot: … (abre el bot en Telegram y pulsa Iniciar)»</td><td>Busca tu bot en Telegram, ábrelo y pulsa
+    <em>Iniciar</em>; después, <em>Probar aviso</em>. Si avisa a un grupo (<code>VIGILANTE_CHAT</code>), el bot tiene que estar dentro.</td></tr>
   <tr data-solo="enviar"><td>Telegram corta los envíos («FloodWait»)</td><td>Sube <code>ENVIO_PAUSA</code>; Telegram limita
     cuánto puede subir una cuenta seguida.</td></tr>
   <tr><td>Cualquier otra cosa</td><td><code>journalctl --user -u comics-envio -n 100</code> enseña el error completo.</td></tr>

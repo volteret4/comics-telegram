@@ -15,6 +15,12 @@ poco para lo que tiene archivos, lo más nuevo primero (RECIBIR_DATOS_PAUSA segu
 como mucho RECIBIR_DATOS_DIA al día, 100); al abrir una ficha sin datos pasa la primera. Dan los filtros de
 género, edad, tipo, guion y dibujo, y al descargar van a la serie de Komga (géneros, edad, autores...).
 
+Vigilante («Vigilante…» en la web): series que se vigilan por su título (o parte). Cuando una lectura trae
+archivos nuevos de una ficha que casa, avisa y, si se pide, la descarga sola a una biblioteca y carpeta fijas
+(así todos los números caen en la misma). Solo cuenta lo que llega después de la primera lectura de cada canal.
+Los avisos los manda un bot (VIGILANTE_BOT_TOKEN, de @BotFather; a ti, o a VIGILANTE_CHAT si se pone: hay que
+abrir el bot y pulsar Iniciar una vez); sin bot van a tus «Mensajes guardados» con tu cuenta.
+
 Variables: RECIBIR_CARPETA (Telegram), RECIBIR_INICIO (mensajes que se leen la primera vez de cada fuente,
 2000), RECIBIR_CADA (minutos entre lecturas automáticas, 60; 0 = solo a mano).
 Datos en ~/.local/state/comics_envio/comics.db (la misma base que el envío): fuentes, mensajes, descargas y
@@ -41,6 +47,8 @@ INICIO = int(os.environ.get("RECIBIR_INICIO", "2000"))
 CADA = int(os.environ.get("RECIBIR_CADA", "60"))
 DATOS_PAUSA = int(os.environ.get("RECIBIR_DATOS_PAUSA", "10"))
 DATOS_DIA = int(os.environ.get("RECIBIR_DATOS_DIA", "100"))
+BOT_TOKEN = os.environ.get("VIGILANTE_BOT_TOKEN", "").strip()
+BOT_CHAT = os.environ.get("VIGILANTE_CHAT", "").strip()
 SEP_AUTORES = re.compile(r"\s*(?:,|;|&|/|\by\b|\band\b)\s*")
 
 CLAVES = {
@@ -68,6 +76,7 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
     DESCARGAS = bd.tabla("descargas", cache=True)    # "fuente/archivo" -> {"ruta", "fecha"}
     DATOS = bd.tabla("datos", cache=True)            # clave del título -> ficha de datos (metadatos.py)
     MENSAJES = bd.mensajes()                         # por fuente
+    AVISOS = bd.tabla("avisos")                      # "fecha·n" -> {fecha, vigia, ficha, titulo, fuente, n, accion, error}
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
     import metadatos
@@ -170,6 +179,12 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
                 MENSAJES.meter(c, nuevos)
                 LECTURAS.put(c, {"ultimo": max([ultimo] + [m["id"] for m in nuevos]),
                                  "leido": time.strftime("%Y-%m-%d %H:%M")})
+                docs = {m["id"] for m in nuevos if m["tipo"] == "doc"}
+                if ultimo and docs:           # la primera lectura de un canal es historial: no se vigila
+                    try:
+                        vigilar_nuevos(c, f, docs)
+                    except Exception:
+                        traceback.print_exc()
             lect.update(estado="ok", fase="", fin=time.strftime("%Y-%m-%d %H:%M"))
         except Exception as e:
             lect.update(estado="error", fase=f"{type(e).__name__}: {e}")
@@ -463,6 +478,153 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
             p.write_bytes(datos_foto)
         return p
 
+    # ---------------------------------------------------------------- vigilante
+    def vigias():
+        return [dict(v) for v in AJUSTES.get("vigilante", [])]
+
+    def casa(v, x):
+        """Todas las palabras del texto vigilado están en el título (del pie o de la ficha de datos) o en los archivos."""
+        palabras = norma(v["texto"]).split()
+        d = todos_datos().get(clave_datos(x)) or {}
+        donde = " " + norma(" ".join([x["titulo"], d.get("titulo") or ""] +
+                                     [i["nombre"] for i in x["items"] if "archivo" in i])) + " "
+        return bool(palabras) and all(f" {p} " in donde for p in palabras)
+
+    def vigilar_nuevos(c, f, docs):
+        """Tras leer una fuente: las fichas con archivos nuevos que casen con lo vigilado, se avisan y se bajan."""
+        vs = [v for v in vigias() if not v.get("fuente") or v["fuente"] == c]
+        if not vs:
+            return
+        hechas = descargas()
+        for x in fichas_de(c):
+            nuevos = [i for i in x["items"] if "archivo" in i and i["archivo"] in docs
+                      and f"{c}/{i['archivo']}" not in hechas]
+            if not nuevos:
+                continue
+            v = next((v for v in vs if casa(v, x)), None)
+            if not v:
+                continue
+            aviso = {"fecha": time.strftime("%Y-%m-%d %H:%M"), "vigia": v["texto"], "ficha": x["id"],
+                     "titulo": x["titulo"], "fuente": f["nombre"], "n": len(nuevos),
+                     "bytes": sum(i["bytes"] for i in nuevos), "accion": "avisar", "error": ""}
+            if v.get("accion") == "descargar":
+                try:
+                    t = poner_descarga(x, v.get("biblioteca"), v.get("carpeta") or v["texto"], nuevos)
+                    aviso.update(accion="descargar", destino=t["destino"])
+                except Exception as e:
+                    aviso["error"] = f"no se ha podido descargar: {e}"
+            threading.Thread(target=avisar, args=(x, aviso), daemon=True, name="vigilante-aviso").start()
+
+    def texto_aviso(x, a):
+        mb = a["bytes"] / 2**20
+        lineas = [f"👁 {a['titulo']}", f"{a['n']} archivo{'s' if a['n'] != 1 else ''} nuevo{'s' if a['n'] != 1 else ''}"
+                  f" ({mb:.0f} MB) en {a['fuente']}"]
+        if a.get("destino"):
+            lineas.append(f"⬇ Descargando en {a['destino']}")
+        if a.get("error"):
+            lineas.append(f"⚠ {a['error']}")
+        lineas.append(f"Vigilado: «{a['vigia']}»")
+        e = enlace(x["fuente"], int(x["id"].split("~")[1]))
+        if e:
+            lineas.append(e)
+        return "\n".join(lineas)
+
+    def bot(metodo, datos=None, archivos=None):
+        import requests
+        r = requests.post(f"https://api.telegram.org/bot{BOT_TOKEN}/{metodo}", data=datos, files=archivos, timeout=60)
+        j = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        if not j.get("ok"):
+            d = j.get("description") or f"HTTP {r.status_code}"
+            if "chat not found" in d or "initiate" in d or "blocked" in d:
+                d += " (abre el bot en Telegram y pulsa Iniciar)"
+            raise RuntimeError(f"bot: {d}")
+        return j["result"]
+
+    def mandar_aviso(texto, foto=None):
+        """Por el bot si hay VIGILANTE_BOT_TOKEN; si no, a «Mensajes guardados» con tu cuenta."""
+        cl = cli()
+        if BOT_TOKEN:
+            chat = BOT_CHAT or str(cl.ejecutar(cl.cliente.get_me(), 60).id)
+            if foto:
+                bot("sendPhoto", {"chat_id": chat, "caption": texto[:1024]}, {"photo": ("portada.jpg", foto.read_bytes())})
+            else:
+                bot("sendMessage", {"chat_id": chat, "text": texto, "disable_web_page_preview": "true"})
+        elif foto:
+            cl.ejecutar(cl.cliente.send_file("me", str(foto), caption=texto[:1024]), 120)
+        else:
+            cl.ejecutar(cl.cliente.send_message("me", texto, link_preview=False), 60)
+
+    def avisar(x, a):
+        try:
+            foto = None
+            if x.get("foto"):
+                try:
+                    foto = foto_de(x["fuente"], x["foto"])
+                except Exception:
+                    foto = None
+            mandar_aviso(texto_aviso(x, a), foto)
+        except Exception as e:
+            a["error"] = (a["error"] + " · " if a["error"] else "") + f"aviso: {e}"
+            traceback.print_exc()
+        AVISOS.put(f"{a['fecha']}·{time.time():.3f}", a)
+        viejos = sorted(k for k, _ in AVISOS.con_prefijo(""))[:-200]      # se quedan los 200 últimos
+        for k in viejos:
+            AVISOS.quitar(k)
+
+    def poner_descarga(x, biblioteca, carpeta, archivos):
+        b = next((b for b in bibliotecas() if b["id"] == biblioteca), None)
+        if not b:
+            raise RuntimeError("esa biblioteca ya no está (o no está en este disco)")
+        destino = Path(b["carpeta"]) / CARPETA / nombre_seguro(carpeta or x["titulo"])
+        t = {"id": uuid.uuid4().hex[:8], "ficha": x["id"], "fuente": x["fuente"], "titulo": x["titulo"],
+             "archivos": archivos, "foto": x["foto"], "destino": str(destino), "biblioteca": b["id"],
+             "estado": "en cola", "fase": "", "progreso": 0, "creado": time.time()}
+        trabajos[t["id"]] = t
+        cola.put(t)
+        return t
+
+    @app.get("/api/r/vigilante")
+    def r_vigilante():
+        return jsonify({"vigias": vigias(), "bot": bool(BOT_TOKEN),
+                        "avisos": [a for _, a in reversed(AVISOS.con_prefijo(""))][:50]})
+
+    @app.put("/api/r/vigilante")
+    def r_vigilante_guardar():
+        ids = {b["id"] for b in bibliotecas()}
+        out = []
+        for v in request.get_json(force=True) or []:
+            texto = re.sub(r"\s+", " ", str(v.get("texto") or "")).strip()[:120]
+            if not norma(texto):
+                continue
+            accion = "descargar" if v.get("accion") == "descargar" else "avisar"
+            if accion == "descargar" and v.get("biblioteca") not in ids:
+                return jsonify({"error": f"«{texto}»: elige a qué biblioteca se descarga"}), 400
+            out.append({"texto": texto, "fuente": str(v.get("fuente") or ""), "accion": accion,
+                        "biblioteca": v.get("biblioteca") if accion == "descargar" else None,
+                        "carpeta": nombre_seguro(v.get("carpeta"), "") if v.get("carpeta") else "",
+                        "creado": v.get("creado") or time.strftime("%Y-%m-%d %H:%M")})
+        AJUSTES.put("vigilante", out)
+        return jsonify({"vigias": out})
+
+    @app.post("/api/r/vigilante/probar")
+    def r_vigilante_probar():
+        try:
+            mandar_aviso("👁 Prueba del vigilante de cómics: los avisos llegarán aquí.")
+        except Exception as e:
+            return jsonify({"error": str(e)}), 502
+        return jsonify({"ok": True, "por": "bot" if BOT_TOKEN else "Mensajes guardados"})
+
+    @app.get("/api/r/vigilante/casan")
+    def r_vigilante_casan():
+        """Lo ya leído que casaría con un texto (para ver qué se vigila antes de guardarlo)."""
+        v = {"texto": request.args.get("texto", "")}
+        solo = request.args.get("fuente") or ""
+        out = [{"id": x["id"], "titulo": x["titulo"], "cuando": x["cuando"], "n": x["n"]}
+               for f in fuentes() if not solo or clave(f) == solo for x in fichas_de(clave(f))
+               if x["n"] and casa(v, x)]
+        out.sort(key=lambda x: x["cuando"], reverse=True)
+        return jsonify(out[:30])
+
     # ---------------------------------------------------------------- web
     @app.get("/recibir")
     def recibir_pagina():
@@ -589,13 +751,8 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
         archivos = [i for i in x["items"] if "archivo" in i and i["archivo"] in quiero]
         if not archivos:
             return jsonify({"error": "no hay archivos marcados"}), 400
-        destino = Path(b["carpeta"]) / CARPETA / nombre_seguro(d.get("carpeta") or x["titulo"])
-        t = {"id": uuid.uuid4().hex[:8], "ficha": x["id"], "fuente": x["fuente"], "titulo": x["titulo"],
-             "archivos": archivos, "foto": x["foto"], "destino": str(destino), "biblioteca": b["id"],
-             "estado": "en cola", "fase": "", "progreso": 0, "creado": time.time()}
-        trabajos[t["id"]] = t
-        cola.put(t)
-        return jsonify({"id": t["id"], "destino": str(destino)})
+        t = poner_descarga(x, b["id"], d.get("carpeta") or x["titulo"], archivos)
+        return jsonify({"id": t["id"], "destino": t["destino"]})
 
     @app.get("/api/r/trabajos")
     def r_trabajos():
