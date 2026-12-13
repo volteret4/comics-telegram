@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram → Cómics</title>
+<link rel="stylesheet" href="/static/estilo.css">
+<script src="/static/filtros.js"></script>
+</head>
+<body>
+<header>
+  <button id="volver" title="Volver a la lista">← Lista</button>
+  <h1>Telegram → Cómics</h1>
+  <nav class="paginas"><a href="/">Enviar</a><a href="/recibir" class="aqui">Recibir</a><a href="/galeria">Galería</a></nav>
+  <span id="tg" class="tg">…</span>
+  <button id="actualizar" title="Leer los mensajes nuevos de los canales">↻</button>
+</header>
+<main>
+  <div id="izq">
+    <input type="search" id="buscar" placeholder="Buscar título o autor…" autocomplete="off">
+    <div class="fila">
+      <select id="fuente"><option value="">Todos los canales</option></select>
+      <select id="filtro">
+        <option value="arch">Con archivos</option><option value="">Todas</option>
+        <option value="no">Sin descargar</option><option value="si">Descargadas</option>
+        <option value="nuevo">No están en Komga</option>
+      </select>
+    </div>
+    <div class="fila"><span class="mute" id="cuantas"></span><span style="flex:1"></span><button id="ver_fuentes">Canales…</button></div>
+    <div id="caja_filtros"></div>
+    <div id="lista"></div>
+  </div>
+  <div id="der">
+    <section id="trabajos" hidden><h3>Descargas</h3><div id="trabajos_lista"></div></section>
+    <section id="fuentes_panel" hidden><h3>Canales y grupos que se leen</h3>
+      <p class="mute">Marca de dónde sacar cómics. En los grupos con temas puedes elegir el grupo entero o solo algunos temas.
+        La primera lectura de cada uno coge los últimos mensajes; después, solo los nuevos.</p>
+      <div id="fuentes_lista" class="fuentes"><p class="mute">Cargando tus chats…</p></div>
+      <div class="fila"><button class="pri" id="guardar_fuentes">Guardar y leer</button><button id="cerrar_fuentes">Cerrar</button></div>
+    </section>
+    <section id="base_panel" hidden><h3>Base de datos</h3>
+      <p class="mute" id="base_info">…</p>
+      <p class="mute">Para reducirla se borran los mensajes más antiguos y las fichas de datos que ya no use ninguno.
+        Lo descargado no se toca (ni los archivos ni la marca de descargado).</p>
+      <div class="fila"><label class="mute">Dejarla en <input type="text" id="base_mb" inputmode="decimal" style="width:90px"> MB</label>
+        <button id="base_probar">Ver qué se borraría</button></div>
+      <div id="base_plan"></div>
+    </section>
+    <div id="detalle"><p class="mute">Elige una ficha. Si la lista está vacía, pulsa «Canales…» y marca de dónde leer.</p></div>
+  </div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const mib = b => b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + " GiB" : (b / (1 << 20)).toFixed(1) + " MiB";
+let F = null, LISTA = [], FUENTES = [], BIBLIOTECAS = null;
+
+async function api(ruta, op = {}) {
+  const r = await fetch(ruta, {headers: {"Content-Type": "application/json"}, ...op});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+
+// ---------------------------------------------------------------- móvil: lista o ficha
+const movil = matchMedia("(max-width:800px)");
+function verLista() { document.body.classList.remove("ficha"); }
+$("#volver").onclick = () => { if (history.state && history.state.ficha) history.back(); else { verLista(); history.replaceState(null, "", location.pathname); } };
+addEventListener("popstate", () => { if (!(history.state && history.state.ficha)) verLista(); });
+
+// ---------------------------------------------------------------- estado y lectura
+let tEstado;
+async function estado() {
+  clearTimeout(tEstado);
+  const [t, r] = await Promise.all([api("/api/estado").catch(e => ({telegram: {ok: false, error: e.message}})),
+                                    api("/api/r/estado").catch(() => null)]);
+  if (r) {
+    FUENTES = r.fuentes;
+    const sel = $("#fuente"), v = sel.value;
+    sel.innerHTML = '<option value="">Todos los canales</option>' +
+      FUENTES.map(f => `<option value="${esc(f.clave)}">${esc(f.nombre)}</option>`).join("");
+    sel.value = v;
+  }
+  const l = r ? r.lectura : {};
+  const e = $("#tg");
+  if (!(t.telegram.conectado ?? t.telegram.ok)) { e.className = "tg mal"; e.textContent = "Telegram: " + t.telegram.error; }
+  else if (l.estado === "leyendo") { e.className = "tg"; e.textContent = "Leyendo " + (l.fase || "…"); }
+  else if (l.estado === "error") { e.className = "tg mal"; e.textContent = "Error al leer: " + l.fase; }
+  else { e.className = "tg ok"; e.textContent = FUENTES.length ? `${FUENTES.length} canal${FUENTES.length > 1 ? "es" : ""}` + (l.fin ? ` · leído ${l.fin.slice(11)}` : "") : "sin canales"; }
+  if (r && r.datos) {
+    const dd = r.datos;
+    e.title = dd.gemini ? `Fichas de datos: ${dd.hechas} hechas, ${dd.n}/${dd.limite} hoy` + (dd.buscando ? ` · buscando ${dd.buscando}` : "") + (dd.error ? ` · último error: ${dd.error}` : "")
+                        : "Sin GEMINI_API_KEY: no se buscan fichas de datos";
+  }
+  if (l.estado === "leyendo") { estado.leyendo = true; tEstado = setTimeout(estado, 2000); }
+  else if (estado.leyendo) { estado.leyendo = false; cargarLista(); }
+}
+$("#actualizar").onclick = async () => { await api("/api/r/actualizar", {method: "POST"}).catch(e => alert(e.message)); estado.leyendo = true; estado(); };
+
+// ---------------------------------------------------------------- lista
+let tBuscar;
+$("#buscar").oninput = () => { clearTimeout(tBuscar); tBuscar = setTimeout(cargarLista, 250); };
+$("#fuente").onchange = cargarLista;
+$("#filtro").onchange = () => pintarLista();
+crearFiltros($("#caja_filtros"), () => pintarLista());
+async function cargarLista() {
+  const p = new URLSearchParams({q: $("#buscar").value.trim(), fuente: $("#fuente").value});
+  LISTA = await api("/api/r/fichas?" + p).catch(() => []);
+  opcionesFiltros(LISTA);
+  pintarLista();
+}
+function pintarLista() {
+  const f = $("#filtro").value;
+  const d = LISTA.filter(x => f === "" || (f === "arch" && x.n) || (f === "no" && x.n && x.descargados < x.n) ||
+                              (f === "si" && x.n && x.descargados === x.n) || (f === "nuevo" && x.n && !x.en_komga)).filter(pasaFiltros);
+  $("#cuantas").textContent = `${d.length} fichas`;
+  $("#lista").innerHTML = d.slice(0, 600).map(x => `<div class="serie${F && F.id === x.id ? " sel" : ""}" data-id="${esc(x.id)}">
+    <span>${x.n && x.descargados === x.n ? '<span class="ok" title="descargada">✓</span> ' : x.descargados ? '<span class="ok">◐</span> ' : ""}${esc(x.titulo_datos || x.titulo || "(sin título)")}${x.en_komga ? ' <span class="etq">Komga</span>' : ""}</span>
+    <small>${x.n} · ${esc(x.cuando.slice(0, 10))}</small></div>`).join("") ||
+    `<p class="mute">${FUENTES.length ? "Nada." : "Aún no lees ningún canal: pulsa «Canales…»."}</p>`;
+  document.querySelectorAll(".serie").forEach(e => e.onclick = () => abrir(e.dataset.id, true));
+}
+
+// ---------------------------------------------------------------- ficha
+async function abrir(id, desdeLista) {
+  document.body.classList.add("ficha");
+  if (desdeLista && movil.matches && !(history.state && history.state.ficha)) history.pushState({ficha: true}, "", "#" + id);
+  else history.replaceState({ficha: true}, "", "#" + id);
+  scrollTo(0, 0);
+  $("#detalle").innerHTML = '<p class="mute">Cargando…</p>';
+  try { F = await api("/api/r/fichas/" + encodeURIComponent(id)); }
+  catch (e) { $("#detalle").innerHTML = `<p class="mute">${esc(e.message)}</p>`; return; }
+  document.querySelectorAll(".serie").forEach(e => e.classList.toggle("sel", e.dataset.id === id));
+  if (!BIBLIOTECAS) BIBLIOTECAS = await api("/api/r/bibliotecas").catch(() => []);
+  pintar();
+}
+
+function pintar() {
+  const archivos = F.items.filter(i => i.archivo), hechos = archivos.filter(i => i.descargado).length;
+  const otros = (F.otros || []).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(" · ");
+  const sel = $("#biblioteca"), antes = sel && sel.dataset.f === F.id ? sel.value : "";
+  const NOTA = {comics: "Comics (infantiles)", tebeos: "Tebeos (adultos)", arte: "Arte"};
+  $("#detalle").innerHTML = `
+    <div class="cab">${F.foto ? `<img src="/api/r/foto/${encodeURIComponent(F.fuente)}/${F.foto}" alt="">` : ""}
+      <div><h2>${esc((F.datos && F.datos.titulo) || F.titulo || "(sin título)")}</h2>
+      ${F.datos && F.datos.titulo && F.datos.titulo !== F.titulo ? `<div class="mute">${esc(F.titulo)}</div>` : ""}
+      <div class="mute">Guion: ${esc(F.m.guion.join(", ") || "—")} · Dibujo: ${esc(F.m.dibujo.join(", ") || "—")} · ${esc(F.fecha || (F.datos && F.datos.anyo_inicio) || "sin fecha")}</div>
+      <div class="chips">${chipsFicha(F.m)}</div>
+      ${otros ? `<div class="mute">${otros}</div>` : ""}
+      <div class="mute">${esc(F.fuente_nombre)} · ${esc(F.cuando)}${F.enlace ? ` · <a href="${esc(F.enlace)}" target="_blank" rel="noopener">ver en Telegram</a>` : ""}</div>
+      <div class="fila">${F.en_komga ? '<span class="etq ac">ya hay una serie con este título en Komga</span>' : ""}
+        ${archivos.length ? `<span class="etq${hechos === archivos.length ? " ok" : ""}">${hechos}/${archivos.length} descargados</span>` : ""}</div></div></div>
+    ${fichaDatos()}
+    ${sinopsis() || F.texto ? `<section><h3>Sinopsis</h3><div class="texto">${esc(sinopsis() || "—")}</div>
+      <details class="mute"><summary>Pie original</summary><div class="texto">${esc(F.texto)}</div></details></section>` : ""}
+    <section><h3>Archivos</h3>
+      ${archivos.length ? `
+      <div class="fila"><button id="todos">Todos</button><button id="ninguno">Ninguno</button><button id="pendientes">Sin descargar</button>
+        <span class="cuenta" id="cuenta"></span></div>
+      <div class="libros">${F.items.map(i => i.volumen ? `<label class="mute"><b>Volumen ${i.volumen}</b></label>` :
+        `<label${i.descargado ? ' title="' + esc(i.descargado) + '"' : ""}><input type="checkbox" class="arch" value="${i.archivo}" ${i.descargado ? "" : "checked"}>
+          ${i.descargado ? '<span class="enviado">✓</span> ' : ""}${esc(i.nombre)} <span class="mute">${mib(i.bytes)}</span></label>`).join("")}</div>
+      <div class="fila" style="margin-top:12px">
+        <select id="biblioteca" data-f="${esc(F.id)}"><option value="" ${antes ? "" : "selected"} disabled>¿A qué carpeta?</option>${(BIBLIOTECAS || []).map(b => `<option value="${esc(b.id)}" ${b.id === antes ? "selected" : ""}>${esc(NOTA[b.nombre.toLowerCase()] || b.nombre)}</option>`).join("")}</select>
+        <span class="mute">/ Telegram /</span>
+        <input type="text" id="carpeta" value="${esc(F.carpeta)}" style="flex:1;min-width:160px"></div>
+      <div class="fila"><button class="pri" id="descargar">Descargar</button><span class="mute">Komga escaneará la biblioteca al acabar.</span></div>`
+      : '<p class="mute">Esta ficha no tiene archivos (solo el anuncio).</p>'}
+    </section>`;
+  if ($("#buscar_datos")) $("#buscar_datos").onclick = buscarDatos;
+  if (!F.datos && !pintar.esperando) {   // se está buscando en segundo plano: mirar otra vez en un rato
+    pintar.esperando = setTimeout(async () => { pintar.esperando = null; const id = F.id;
+      const n = await api("/api/r/fichas/" + encodeURIComponent(id)).catch(() => null);
+      if (n && n.datos && F.id === id) { F = n; pintar(); cargarLista(); } }, 45000);
+  }
+  if (!archivos.length) return;
+  const cajas = () => [...document.querySelectorAll(".arch")];
+  const contar = () => {
+    const s = cajas().filter(c => c.checked), bytes = s.reduce((a, c) => a + archivos.find(i => i.archivo == c.value).bytes, 0);
+    $("#cuenta").textContent = `${s.length} marcados · ${mib(bytes)}`;
+  };
+  cajas().forEach(c => c.onchange = contar);
+  $("#todos").onclick = () => { cajas().forEach(c => c.checked = true); contar(); };
+  $("#ninguno").onclick = () => { cajas().forEach(c => c.checked = false); contar(); };
+  $("#pendientes").onclick = () => { cajas().forEach(c => c.checked = !archivos.find(i => i.archivo == c.value).descargado); contar(); };
+  $("#descargar").onclick = descargar;
+  contar();
+}
+
+function sinopsis() {   // la del pie si es de verdad una sinopsis; si no, la de la ficha de datos
+  const pie = F.sinopsis || "", d = F.datos && F.datos.sinopsis;
+  return pie.length > 140 ? pie : d || "";
+}
+
+function fichaDatos() {
+  const d = F.datos;
+  const boton = `<button id="buscar_datos">${d ? "Volver a buscar" : "Buscar ahora"}</button>`;
+  if (!d) return `<section><h3>Ficha de la serie</h3><p class="mute">Aún sin buscar (se buscan solas poco a poco; esta va la siguiente).</p>${boton}</section>`;
+  const fila = (t, v) => v ? `<div><span class="mute">${t}:</span> ${esc(v)}</div>` : "";
+  const total = [d.numeros && `${d.numeros} ${d.unidad || ""}`, d.tomos && d.unidad !== "tomos" && `${d.tomos} tomos`,
+                 d.capitulos && `${d.capitulos} capítulos`].filter(Boolean).join(" · ");
+  return `<section><h3>Ficha de la serie</h3>
+    ${fila("Título original", d.titulo_original !== d.titulo ? d.titulo_original : "")}
+    ${fila("Guion", (d.guion || []).join(", "))}${fila("Dibujo", (d.dibujo || []).join(", "))}
+    ${fila("Editorial", d.editorial)}${fila("País", d.pais)}
+    ${fila("Años", [d.anyo_inicio, d.anyo_fin].filter(Boolean).join("–"))}
+    ${fila("Extensión", total)}${fila("Estado", d.estado)}${fila("Formato", d.formato)}
+    <div class="mute" style="margin-top:6px">Confianza ${esc(d.confianza)} · ${esc((d.fuentes || []).join(", "))} · ${esc(d.buscado)}
+      ${(d.enlaces || []).map(l => ` · <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join("")}</div>
+    ${d.notas ? `<div class="mute">${esc(d.notas)}</div>` : ""}
+    <div class="fila">${boton}</div></section>`;
+}
+
+async function buscarDatos() {
+  const b = $("#buscar_datos"); b.disabled = true; b.textContent = "Buscando… (puede tardar un minuto)";
+  try { await api(`/api/r/fichas/${encodeURIComponent(F.id)}/datos`, {method: "POST"}); abrir(F.id); cargarLista(); }
+  catch (e) { alert(e.message); b.disabled = false; b.textContent = "Volver a probar"; }
+}
+
+async function descargar() {
+  const b = $("#descargar"), ids = [...document.querySelectorAll(".arch")].filter(c => c.checked).map(c => +c.value);
+  if (!ids.length) return alert("No hay archivos marcados.");
+  if (!$("#biblioteca").value) { $("#biblioteca").focus(); return alert("Elige la carpeta: Arte, Comics (infantiles) o Tebeos (adultos)."); }
+  b.disabled = true;
+  try {
+    const r = await api("/api/r/descargar", {method: "POST", body: JSON.stringify({
+      ficha: F.id, archivos: ids, biblioteca: $("#biblioteca").value, carpeta: $("#carpeta").value})});
+    b.textContent = "En cola ✓"; vigilar();
+  } catch (e) { alert(e.message); b.disabled = false; }
+}
+
+// ---------------------------------------------------------------- canales
+$("#ver_fuentes").onclick = async () => {
+  document.body.classList.add("ficha");
+  if (movil.matches) history.pushState({ficha: true}, "", location.pathname);
+  $("#fuentes_panel").hidden = false; $("#base_panel").hidden = false; $("#detalle").hidden = true; scrollTo(0, 0);
+  verBase();
+  let ds;
+  try { ds = await api("/api/r/dialogos"); }
+  catch (e) { $("#fuentes_lista").innerHTML = `<p class="mute">${esc(e.message)}</p>`; return; }
+  const elegido = (chat, tema) => FUENTES.some(f => f.chat === chat && (f.tema || null) === (tema || null));
+  $("#fuentes_lista").innerHTML = ds.map(d => `<div>
+    <label><input type="checkbox" class="fte" data-chat="${d.chat}" data-nombre="${esc(d.nombre)}" ${elegido(d.chat, null) ? "checked" : ""}>
+      ${esc(d.nombre)} <span class="mute">${d.tipo}${d.temas.length ? " · todo el grupo" : ""}</span></label>
+    ${d.temas.length ? `<div class="temas">${d.temas.map(t => `<label><input type="checkbox" class="fte" data-chat="${d.chat}" data-tema="${t.id}"
+        data-nombre="${esc(d.nombre + " › " + t.titulo)}" ${elegido(d.chat, t.id) ? "checked" : ""}> ${esc(t.titulo)}</label>`).join("")}</div>` : ""}
+  </div>`).join("");
+};
+function cerrarFuentes() { $("#fuentes_panel").hidden = true; $("#base_panel").hidden = true; $("#detalle").hidden = false; if (!F) verLista(); }
+$("#cerrar_fuentes").onclick = () => { cerrarFuentes(); if (movil.matches && !F) history.back(); };
+$("#guardar_fuentes").onclick = async () => {
+  const fs = [...document.querySelectorAll(".fte")].filter(c => c.checked)
+    .map(c => ({chat: +c.dataset.chat, tema: c.dataset.tema ? +c.dataset.tema : null, nombre: c.dataset.nombre}));
+  try { await api("/api/r/fuentes", {method: "PUT", body: JSON.stringify(fs)}); }
+  catch (e) { return alert(e.message); }
+  cerrarFuentes(); estado.leyendo = true; estado();
+};
+
+// ---------------------------------------------------------------- base de datos
+const NOMBRES = {mensajes: "mensajes", datos: "fichas de datos", descargas: "descargas", lecturas: "canales leídos"};
+const filas = f => Object.entries(NOMBRES).filter(([k]) => k in f).map(([k, t]) => `${f[k]} ${t}`).join(", ");
+async function verBase() {
+  try {
+    const b = await api("/api/r/base");
+    $("#base_info").textContent = `Ocupa ${b.mb} MB: ${filas(b.filas)}.`;
+    if (!$("#base_mb").value) $("#base_mb").value = Math.max(1, Math.floor(b.mb_datos * 0.8));
+  } catch (e) { $("#base_info").textContent = e.message; }
+  $("#base_plan").innerHTML = "";
+}
+async function limpiarBase(probar) {
+  const mb = parseFloat($("#base_mb").value.replace(",", "."));
+  if (!(mb > 0)) return alert("Pon cuántos MB quieres que ocupe.");
+  $("#base_plan").innerHTML = `<p class="mute">${probar ? "Calculando…" : "Borrando y compactando…"}</p>`;
+  let r;
+  try { r = await api("/api/r/base/limpiar", {method: "POST", body: JSON.stringify({mb, probar})}); }
+  catch (e) { $("#base_plan").innerHTML = `<p class="mute">${esc(e.message)}</p>`; return; }
+  const menos = Object.fromEntries(Object.keys(r.antes).map(k => [k, r.antes[k] - r.despues[k]]));
+  if (!probar) { $("#base_plan").innerHTML = `<p>Hecho: borrados ${filas(menos)}. Ahora ocupa ${r.mb} MB.</p>`; verBaseInfo(r); cargarLista(); return; }
+  if (!r.hasta) { $("#base_plan").innerHTML = `<p class="mute">Ya ocupa menos de ${mb} MB (${r.mb_antes} MB de datos): no hay que borrar nada.</p>`; return; }
+  $("#base_plan").innerHTML = `<p>Se borrarían ${filas(menos)}: los mensajes hasta el <b>${esc(r.hasta)}</b>.
+    Quedaría en unos ${r.mb_despues} MB (ahora ${r.mb_antes} MB de datos).</p>
+    <div class="fila"><button class="pri" id="base_borrar">Borrar</button></div>`;
+  $("#base_borrar").onclick = () => { if (confirm(`¿Borrar ${filas(menos)}? No se puede deshacer.`)) limpiarBase(false); };
+}
+function verBaseInfo(b) { $("#base_info").textContent = `Ocupa ${b.mb} MB: ${filas(b.filas)}.`; }
+$("#base_probar").onclick = () => limpiarBase(true);
+
+// ---------------------------------------------------------------- progreso
+let tVigilar;
+async function vigilar() {
+  clearTimeout(tVigilar);
+  const d = await api("/api/r/trabajos").catch(() => []);
+  $("#trabajos").hidden = !d.length;
+  $("#trabajos_lista").innerHTML = d.map(t => `<div class="trab ${t.estado}">
+    <b>${esc(t.titulo)}</b> · ${t.n} archivo${t.n > 1 ? "s" : ""} · ${esc(t.estado)} — ${esc(t.fase)}${t.aviso ? ` <span class="mute">(${esc(t.aviso)})</span>` : ""}
+    <div class="barra"><div style="width:${Math.round(t.progreso * 100)}%"></div></div></div>`).join("");
+  if (d.some(t => t.estado === "en cola" || t.estado === "descargando")) {
+    vigilar.pendiente = true; tVigilar = setTimeout(vigilar, 2000); return;
+  }
+  if (vigilar.pendiente) { vigilar.pendiente = false; cargarLista(); if (F) abrir(F.id); }
+}
+
+estado(); cargarLista(); vigilar();
+if (location.hash.length > 1) abrir(decodeURIComponent(location.hash.slice(1)));
+</script>
+</body>
+</html>

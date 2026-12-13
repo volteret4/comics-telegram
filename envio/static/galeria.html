@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cómics · Galería</title>
+<link rel="stylesheet" href="/static/estilo.css">
+<script src="/static/filtros.js"></script>
+<style>
+/* Galería: rejilla de portadas (como la web de películas) y panel con los detalles. */
+#barra { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; padding:12px 20px; background:var(--panel); border-bottom:1px solid var(--borde); }
+#barra #buscar { flex:1 1 240px; min-width:180px; width:auto; border-radius:999px; padding:8px 14px; }
+.seg { display:inline-flex; gap:2px; padding:3px; background:var(--panel2); border:1px solid var(--borde); border-radius:999px; }
+.seg button { border:0; border-radius:999px; background:transparent; box-shadow:none; color:var(--mute); padding:4px 13px; }
+.seg button:hover:not(:disabled) { color:var(--tx); background:transparent; }
+.seg button.on { background:var(--panel); color:var(--tx); box-shadow:var(--sombra); }
+label.peq { font-size:13px; color:var(--mute); display:inline-flex; gap:6px; align-items:center; }
+#caja_filtros { padding:0 20px; }
+#caja_filtros .filtros { grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); max-width:1100px; }
+#resumen { padding:6px 20px 10px; font-size:13px; color:var(--mute); }
+#rejilla { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:18px; padding:0 20px 40px; }
+.carta { cursor:pointer; background:var(--panel); border-radius:12px; overflow:hidden; border:1px solid var(--borde); display:flex; flex-direction:column; box-shadow:var(--sombra);
+  transition:transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s, border-color .2s; }
+.carta:hover, .carta:focus-visible { outline:none; transform:translateY(-4px); box-shadow:var(--sombra-alta); border-color:color-mix(in srgb, var(--ac) 45%, var(--borde)); }
+.carta .img { aspect-ratio:2/3; background:var(--panel2); position:relative; isolation:isolate; overflow:hidden; }
+.carta img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .35s ease; }
+.carta:hover img { transform:scale(1.04); }
+.carta .sin { position:absolute; inset:0; z-index:-1; display:flex; align-items:center; justify-content:center; text-align:center; padding:10px; color:var(--mute); font-size:13px; }
+.carta .pin { position:absolute; background:rgba(10,10,12,.62); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); color:#fff; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; }
+.carta .pin.si { top:7px; left:7px; } .carta .pin.sd { top:7px; right:7px; } .carta .pin.ii { bottom:7px; left:7px; } .carta .pin.id { bottom:7px; right:7px; }
+.carta .pin.ok { background:color-mix(in srgb, var(--ok) 85%, #000); }
+.carta .pin.ac { background:linear-gradient(135deg, var(--ac), var(--ac2)); }
+.carta .txt { padding:8px 10px 10px; }
+.carta b { display:block; font-size:14px; font-weight:600; line-height:1.3; }
+.carta span.sub { font-size:12px; color:var(--mute); display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#mas { grid-column:1/-1; height:1px; }
+/* panel */
+#capa { position:fixed; inset:0; background:rgba(8,8,10,.55); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); display:none; z-index:5; overflow:auto; padding:36px 12px; }
+#capa.on { display:block; animation:aparece .18s ease-out; }
+@keyframes aparece { from { opacity:0; } to { opacity:1; } }
+@keyframes sube { from { opacity:0; transform:translateY(14px) scale(.99); } to { opacity:1; transform:none; } }
+#panel { max-width:900px; margin:0 auto; background:var(--panel); border-radius:18px; overflow:hidden; position:relative; box-shadow:0 30px 80px -20px rgba(0,0,0,.6); border:1px solid var(--borde); }
+#capa.on #panel { animation:sube .25s cubic-bezier(.2,.8,.2,1); }
+#panel .fondo { height:200px; background-size:cover; background-position:center 30%; position:relative; filter:saturate(1.2); }
+#panel .fondo::before { content:""; position:absolute; inset:0; backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); }
+#panel .fondo::after { content:""; position:absolute; inset:0; background:linear-gradient(to bottom, transparent 30%, var(--panel)); }
+#panel .cuerpo { padding:14px 24px 26px; }
+#panel .cab img { width:170px; margin-top:-120px; position:relative; align-self:flex-start; background:var(--panel2); }
+#panel h2 { font-size:26px; }
+#panel dl { display:grid; grid-template-columns:max-content 1fr; gap:5px 16px; margin:12px 0; font-size:14px; }
+#panel dt { color:var(--mute); } #panel dd { margin:0; }
+#panel .lista { columns:2 300px; column-gap:24px; font-size:13px; }
+#panel .lista div { break-inside:avoid; padding:2px 0; overflow-wrap:anywhere; }
+#cerrar { position:absolute; top:12px; right:12px; z-index:2; background:rgba(10,10,12,.5); color:#fff; border:1px solid rgba(255,255,255,.15); font-size:18px; width:36px; height:36px; padding:0; border-radius:50%; box-shadow:none; }
+#cerrar:hover:not(:disabled) { background:rgba(10,10,12,.75); }
+.botones { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+.botones a { text-decoration:none; }
+@media (max-width:800px) {
+  #barra { padding:8px 12px; } #caja_filtros { padding:0 12px; } #resumen { padding:6px 12px; }
+  #rejilla { grid-template-columns:repeat(auto-fill, minmax(110px, 1fr)); gap:12px; padding:0 12px 30px; }
+  #capa { padding:0; } #panel { border-radius:0; min-height:100vh; border:0; }
+  #panel .fondo { height:140px; } #panel .cab { flex-direction:column; } #panel .cab img { width:130px; margin-top:-90px; }
+  #panel .cuerpo { padding:12px 14px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cómics</h1>
+  <nav class="paginas"><a href="/">Enviar</a><a href="/recibir">Recibir</a><a href="/galeria" class="aqui">Galería</a></nav>
+</header>
+<div id="barra">
+  <input type="search" id="buscar" placeholder="Buscar título o autor…" autocomplete="off">
+  <div class="seg" id="origen" title="Qué ver">
+    <button data-v="komga" class="on">En Komga</button><button data-v="telegram">De Telegram</button>
+  </div>
+  <label class="peq">Mostrar <select id="mostrar"></select></label>
+  <label class="peq">Orden <select id="orden"></select></label>
+</div>
+<div id="caja_filtros"></div>
+<div id="resumen"></div>
+<div id="rejilla"></div>
+<div id="capa"><div id="panel"></div></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const mib = b => b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + " GiB" : (b / (1 << 20)).toFixed(1) + " MiB";
+const norma = s => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const TANDA = 120;          // portadas que se pintan de una vez (las de Telegram se piden a Telegram una a una)
+
+const OPCIONES = {
+  komga: {mostrar: [["", "Todas"], ["no", "Sin enviar"], ["si", "Enviadas"]],
+          orden: [["titulo", "Título"], ["libros", "Más libros"], ["enviada", "Enviadas hace poco"]]},
+  telegram: {mostrar: [["arch", "Con archivos"], ["", "Todas"], ["no", "Sin descargar"], ["si", "Descargadas"], ["nuevo", "No están en Komga"]],
+             orden: [["cuando", "Llegadas hace poco"], ["titulo", "Título"], ["bytes", "Más grandes"]]},
+};
+let ORIGEN = localStorage.getItem("galeria_origen") || "komga", LISTA = [], VISTA = [], pintadas = 0, KOMGA = "", MODOS = ["enviar", "recibir"];
+
+async function api(ruta, op = {}) {
+  const r = await fetch(ruta, {headers: {"Content-Type": "application/json"}, ...op});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+
+// ---------------------------------------------------------------- barra
+function ponerOrigen(o) {
+  ORIGEN = o; localStorage.setItem("galeria_origen", o);
+  for (const b of $("#origen").children) b.classList.toggle("on", b.dataset.v === o);
+  const guardado = JSON.parse(localStorage.getItem("galeria_" + o) || "{}");
+  for (const k of ["mostrar", "orden"]) {
+    $("#" + k).innerHTML = OPCIONES[o][k].map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+    if (guardado[k] != null && OPCIONES[o][k].some(([v]) => v === guardado[k])) $("#" + k).value = guardado[k];
+  }
+}
+$("#origen").onclick = e => {
+  const b = e.target.closest("button"); if (!b || b.dataset.v === ORIGEN) return;
+  ponerOrigen(b.dataset.v); cargar();
+};
+for (const k of ["mostrar", "orden"]) $("#" + k).onchange = () => {
+  localStorage.setItem("galeria_" + ORIGEN, JSON.stringify({mostrar: $("#mostrar").value, orden: $("#orden").value}));
+  pintar();
+};
+let tBuscar;
+$("#buscar").oninput = () => { clearTimeout(tBuscar); tBuscar = setTimeout(pintar, 200); };
+crearFiltros($("#caja_filtros"), () => pintar());
+
+// ---------------------------------------------------------------- lista
+async function cargar() {
+  $("#resumen").textContent = "Cargando…"; $("#rejilla").innerHTML = "";
+  const o = ORIGEN;
+  let l;
+  try { l = await api(o === "komga" ? "/api/series" : "/api/r/fichas"); }
+  catch (e) { $("#resumen").textContent = e.message; return; }
+  if (o !== ORIGEN) return;
+  LISTA = l.map(x => o === "komga"
+    ? {...x, origen: o, nombre: x.titulo, img: `/api/portada/serie/${encodeURIComponent(x.id)}`, sub: [x.m.guion[0], x.biblioteca].filter(Boolean).join(" · ")}
+    : {...x, origen: o, nombre: x.titulo_datos || x.titulo || "(sin título)",
+       img: x.foto ? `/api/r/foto/${encodeURIComponent(x.fuente_clave)}/${x.foto}` : "",
+       sub: [x.m.guion[0], x.cuando.slice(0, 10)].filter(Boolean).join(" · ")});
+  for (const x of LISTA) x._q = norma([x.nombre, x.titulo, ...x.m.guion, ...x.m.dibujo].join(" "));
+  opcionesFiltros(LISTA);
+  pintar();
+}
+
+function pasaMostrar(x) {
+  const f = $("#mostrar").value;
+  if (x.origen === "komga") return !f || (f === "si") === !!x.enviada;
+  return f === "" || (f === "arch" && x.n) || (f === "no" && x.n && x.descargados < x.n) ||
+         (f === "si" && x.n && x.descargados === x.n) || (f === "nuevo" && x.n && !x.en_komga);
+}
+
+function ordenar(l) {
+  const o = $("#orden").value, tit = (a, b) => a.nombre.localeCompare(b.nombre, "es");
+  return l.sort({titulo: tit, libros: (a, b) => b.libros - a.libros || tit(a, b),
+                 enviada: (a, b) => (b.enviada || "").localeCompare(a.enviada || "") || tit(a, b),
+                 cuando: (a, b) => b.cuando.localeCompare(a.cuando), bytes: (a, b) => b.bytes - a.bytes}[o] || tit);
+}
+
+function pintar() {
+  const q = norma($("#buscar").value).trim().split(/\s+/).filter(Boolean);
+  VISTA = ordenar(LISTA.filter(x => q.every(w => x._q.includes(w)) && pasaMostrar(x) && pasaFiltros(x)));
+  $("#resumen").textContent = `${VISTA.length} de ${LISTA.length} ${ORIGEN === "komga" ? "series en Komga" : "fichas de Telegram"}`;
+  $("#rejilla").innerHTML = VISTA.length ? '<div id="mas"></div>'
+    : `<p class="mute">${LISTA.length ? "Nada con esos filtros." : ORIGEN === "komga" ? "Komga no tiene series." : "Aún no llega nada: elige canales en «Recibir»."}</p>`;
+  pintadas = 0; mas();
+  if ($("#mas")) vigia.observe($("#mas"));
+}
+
+function mas() {
+  const m = $("#mas"); if (!m) return;
+  const tanda = VISTA.slice(pintadas, pintadas + TANDA);
+  m.insertAdjacentHTML("beforebegin", tanda.map(carta).join(""));
+  pintadas += tanda.length;
+  if (pintadas >= VISTA.length) m.remove();
+  else if (m.getBoundingClientRect().top < innerHeight + 800) requestAnimationFrame(mas);   // pantalla muy alta
+}
+// al acercarse al final de la rejilla, otra tanda
+const vigia = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) mas(); }, {rootMargin: "800px"});
+
+function carta(x) {
+  let pins = "";
+  if (x.origen === "komga") {
+    pins += `<span class="pin sd">${x.libros} libro${x.libros === 1 ? "" : "s"}</span>`;
+    if (x.enviada) pins += `<span class="pin ii ok" title="Enviada ${esc(x.enviada)}">✓ enviada</span>`;
+  } else {
+    if (x.n) pins += `<span class="pin sd">${x.n} arch.</span>`;
+    if (x.n && x.descargados === x.n) pins += `<span class="pin ii ok">✓ descargada</span>`;
+    else if (x.descargados) pins += `<span class="pin ii ok">${x.descargados}/${x.n}</span>`;
+    if (x.en_komga) pins += `<span class="pin id ac" title="Ya hay una serie con este título en Komga">Komga</span>`;
+  }
+  if (x.m.tipo) pins += `<span class="pin si">${esc(x.m.tipo)}</span>`;
+  return `<div class="carta" tabindex="0" data-o="${x.origen}" data-id="${esc(x.id)}">
+    <div class="img">${x.img ? `<img loading="lazy" src="${esc(x.img)}" alt="" onerror="this.remove()">` : ""}
+      <div class="sin">${esc(x.nombre)}</div>${pins}</div>
+    <div class="txt"><b>${esc(x.nombre)}</b><span class="sub">${esc(x.sub)}</span></div></div>`;
+}
+
+$("#rejilla").onclick = e => { const c = e.target.closest(".carta"); if (c) abrir(c.dataset.o, c.dataset.id); };
+$("#rejilla").onkeydown = e => { const c = e.target.closest(".carta"); if (c && e.key === "Enter") abrir(c.dataset.o, c.dataset.id); };
+
+// ---------------------------------------------------------------- panel de detalles
+let abierta = null;
+async function abrir(o, id, sinHistoria) {
+  abierta = id;
+  $("#capa").classList.add("on"); document.body.style.overflow = "hidden";
+  $("#panel").innerHTML = `<button id="cerrar" title="Cerrar (Esc)">✕</button><div class="cuerpo">Cargando…</div>`;
+  $("#cerrar").onclick = cerrar;
+  if (!sinHistoria) history.pushState({o, id}, "", `#${o}:${encodeURIComponent(id)}`);
+  try {
+    if (o === "komga") panelKomga(await api("/api/series/" + encodeURIComponent(id)));
+    else panelTelegram(await api("/api/r/fichas/" + encodeURIComponent(id)));
+  } catch (e) { $("#panel .cuerpo").textContent = e.message; }
+}
+function cerrar() {
+  $("#capa").classList.remove("on"); document.body.style.overflow = ""; abierta = null;
+  if (location.hash) history.pushState({}, "", location.pathname);
+}
+$("#capa").onclick = e => { if (e.target.id === "capa") cerrar(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape" && abierta) cerrar(); });
+addEventListener("popstate", () => {
+  const m = location.hash.match(/^#(komga|telegram):(.+)$/);
+  if (m) abrir(m[1], decodeURIComponent(m[2]), true);
+  else { $("#capa").classList.remove("on"); document.body.style.overflow = ""; abierta = null; }
+});
+
+const fila = (t, v) => v ? `<dt>${t}</dt><dd>${esc(v)}</dd>` : "";
+function marco(img, h) {
+  $("#panel").innerHTML = `<button id="cerrar" title="Cerrar (Esc)">✕</button>
+    <div class="fondo" style="${img ? `background-image:url('${esc(img)}')` : "height:90px"}"></div>
+    <div class="cuerpo"><div class="cab">${img ? `<img src="${esc(img)}" alt="" onerror="this.style.visibility='hidden'">` : ""}${h}</div></div>`;
+  $("#cerrar").onclick = cerrar;
+}
+
+function panelKomga(s) {
+  const img = `/api/portada/serie/${encodeURIComponent(s.id)}`;
+  const libros = s.libros_lista || [], bytes = libros.reduce((a, b) => a + (b.bytes || 0), 0);
+  const fecha = s.fecha || (libros.find(b => b.fecha) || {}).fecha;
+  marco(img, `<div style="flex:1;min-width:0">
+      <h2>${esc(s.titulo)}</h2>
+      <div class="mute">${esc(s.biblioteca)} · ${libros.length} libro${libros.length === 1 ? "" : "s"}${bytes ? " · " + mib(bytes) : ""}</div>
+      <div class="chips">${chipsFicha(s.m)}${(s.m.etiquetas || []).filter(t => t !== s.m.tipo).map(t => `<span class="etq">${esc(t)}</span>`).join(" ")}</div>
+      <dl>${fila("Guion", s.guion.join(", "))}${fila("Dibujo", s.dibujo.join(", "))}${fila("Fecha", fecha)}
+        ${fila("Editorial", s.m.editorial)}${fila("Estado", s.m.estado)}${fila("Total", s.m.total && `${s.m.total} libros`)}
+        ${fila("Enviada", s.marca && `${s.marca.fecha}${s.marca.como === "manual" ? " (marcada a mano)" : ""}`)}</dl>
+      <div class="botones">${MODOS.includes("enviar") ? `<a href="/#${encodeURIComponent(s.id)}"><button class="pri">Enviar a Telegram…</button></a>` : ""}
+        ${KOMGA ? `<a href="${esc(KOMGA)}/series/${encodeURIComponent(s.id)}" target="_blank" rel="noopener"><button>Abrir en Komga</button></a>` : ""}</div>
+    </div>`);
+  $("#panel .cuerpo").insertAdjacentHTML("beforeend",
+    (s.sinopsis ? `<section><h3>Sinopsis</h3><div class="texto">${esc(s.sinopsis)}</div></section>` : "") +
+    `<section><h3>Libros</h3><div class="lista">${libros.map(b => `<div>${esc(b.nombre)} <span class="mute">${esc(b.tam || "")}</span></div>`).join("") || '<span class="mute">—</span>'}</div></section>` +
+    (s.enviados && s.enviados.length ? `<section><h3>Envíos</h3>${s.enviados.map(e => `<div class="mute">${esc(e.fecha)} → ${esc(e.destino || "")} · ${e.libros.length} libros</div>`).join("")}</section>` : ""));
+}
+
+function panelTelegram(f) {
+  const d = f.datos || {}, img = f.foto ? `/api/r/foto/${encodeURIComponent(f.fuente)}/${f.foto}` : "";
+  const archivos = f.items.filter(i => i.archivo), hechos = archivos.filter(i => i.descargado).length;
+  const bytes = archivos.reduce((a, i) => a + i.bytes, 0);
+  const pie = f.sinopsis || "", sinopsis = pie.length > 140 ? pie : d.sinopsis || pie;
+  const total = [d.numeros && `${d.numeros} ${d.unidad || ""}`, d.tomos && d.unidad !== "tomos" && `${d.tomos} tomos`].filter(Boolean).join(" · ");
+  marco(img, `<div style="flex:1;min-width:0">
+      <h2>${esc(d.titulo || f.titulo || "(sin título)")}</h2>
+      ${d.titulo && d.titulo !== f.titulo ? `<div class="mute">${esc(f.titulo)}</div>` : ""}
+      <div class="mute">${esc(f.fuente_nombre)} · ${esc(f.cuando)}${archivos.length ? ` · ${archivos.length} archivo${archivos.length === 1 ? "" : "s"}, ${mib(bytes)}` : ""}</div>
+      <div class="chips">${chipsFicha(f.m)}${f.en_komga ? '<span class="etq ac">ya está en Komga</span>' : ""}
+        ${archivos.length ? `<span class="etq${hechos === archivos.length ? " ok" : ""}">${hechos}/${archivos.length} descargados</span>` : ""}</div>
+      <dl>${fila("Guion", f.m.guion.join(", "))}${fila("Dibujo", f.m.dibujo.join(", "))}
+        ${fila("Fecha", f.fecha || [d.anyo_inicio, d.anyo_fin].filter(Boolean).join("–"))}
+        ${fila("Editorial", d.editorial)}${fila("País", d.pais)}${fila("Extensión", total)}${fila("Estado", d.estado)}${fila("Formato", d.formato)}
+        ${(f.otros || []).map(([k, v]) => fila(k, v)).join("")}</dl>
+      <div class="botones">${MODOS.includes("recibir") ? `<a href="/recibir#${encodeURIComponent(f.id)}"><button class="pri">${hechos < archivos.length ? "Descargar…" : "Abrir en Recibir"}</button></a>` : ""}
+        ${f.enlace ? `<a href="${esc(f.enlace)}" target="_blank" rel="noopener"><button>Ver en Telegram</button></a>` : ""}</div>
+    </div>`);
+  $("#panel .cuerpo").insertAdjacentHTML("beforeend",
+    (sinopsis ? `<section><h3>Sinopsis</h3><div class="texto">${esc(sinopsis)}</div></section>` : "") +
+    (archivos.length ? `<section><h3>Archivos</h3><div class="lista">${f.items.map(i => i.volumen ? `<div><b>Volumen ${i.volumen}</b></div>` :
+      `<div>${i.descargado ? '<span class="enviado">✓</span> ' : ""}${esc(i.nombre)} <span class="mute">${mib(i.bytes)}</span></div>`).join("")}</div></section>` : "") +
+    (d.enlaces && d.enlaces.length ? `<section><h3>Enlaces</h3>${d.enlaces.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(" · ")}</section>` : ""));
+}
+
+// ---------------------------------------------------------------- arranque
+ponerOrigen(ORIGEN);
+api("/api/estado").then(d => { KOMGA = d.komga || ""; MODOS = d.modos || MODOS;
+  if (!MODOS.includes("recibir")) { $("#origen").style.display = "none"; if (ORIGEN !== "komga") { ponerOrigen("komga"); cargar(); } }
+}).catch(() => {});
+cargar().then(() => {
+  const m = location.hash.match(/^#(komga|telegram):(.+)$/);
+  if (m) abrir(m[1], decodeURIComponent(m[2]), true);
+});
+</script>
+</body>
+</html>

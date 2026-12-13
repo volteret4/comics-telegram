@@ -1,0 +1,13 @@
+[Unit]
+Description=Komga <-> Telegram (comics-telegram)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/comics-telegram/envio
+ExecStart=%h/comics-telegram/.venv/bin/python %h/comics-telegram/envio/app.py
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

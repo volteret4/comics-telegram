@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cómics → Telegram</title>
+<link rel="stylesheet" href="/static/estilo.css">
+<script src="/static/filtros.js"></script>
+</head>
+<body>
+<header>
+  <button id="volver" title="Volver a la lista">← Series</button>
+  <h1>Cómics → Telegram</h1>
+  <nav class="paginas"><a href="/" class="aqui">Enviar</a><a href="/recibir">Recibir</a><a href="/galeria">Galería</a></nav>
+  <span id="tg" class="tg destino" role="button" tabindex="0" title="Cambiar el grupo o tema al que se envía">conectando…</span>
+  <button id="reconectar" title="Volver a conectar con Telegram">↻</button>
+</header>
+<main>
+  <div id="izq">
+    <input type="search" id="buscar" placeholder="Buscar serie…" autocomplete="off">
+    <div class="fila"><select id="filtro"><option value="">Todas</option><option value="no">Sin enviar</option><option value="si">Enviadas</option></select>
+      <span class="mute" id="cuantas"></span></div>
+    <div id="caja_filtros"></div>
+    <div id="lista"></div>
+  </div>
+  <div id="der">
+    <section id="trabajos" hidden><h3>Envíos</h3><div id="trabajos_lista"></div></section>
+    <section id="destinos_panel" hidden><h3>¿A dónde se envía?</h3>
+      <p class="mute">Lo que ya está en cola sigue yendo a donde lo mandaste; el cambio vale para los envíos nuevos.</p>
+      <div id="destinos_usados" class="fuentes"></div>
+      <details id="destinos_mas"><summary>Otro grupo, canal o tema…</summary>
+        <input type="search" id="destinos_buscar" placeholder="Buscar chat…" autocomplete="off" style="margin:8px 0">
+        <div id="destinos_todos" class="fuentes"><p class="mute">Cargando tus chats…</p></div></details>
+      <div class="fila"><button id="cerrar_destinos">Cerrar</button></div>
+    </section>
+    <div id="detalle"><p class="mute">Elige una serie.</p></div>
+  </div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let MAX_PIE = 1024, PAUSA = 20, ALBUM = 10, S = null, DESTINO = "";
+const BREVE = 500;   // largo por defecto de la sinopsis en el pie (se puede alargar a mano hasta el límite)
+
+async function api(ruta, op = {}) {
+  const r = await fetch(ruta, {headers: {"Content-Type": "application/json"}, ...op});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+
+async function estado() {
+  try {
+    const d = await api("/api/estado"); MAX_PIE = d.max_pie; PAUSA = d.pausa; ALBUM = d.album;
+    const t = d.telegram, e = $("#tg");
+    e.className = "tg destino " + (t.ok ? "ok" : "mal");
+    e.textContent = t.ok ? `→ ${t.chat} ▾` : `Telegram: ${t.error}`;
+    DESTINO = t.ok ? t.chat : "";
+    document.querySelectorAll(".a_donde").forEach(x => x.textContent = DESTINO || "—");
+  } catch (e) { $("#tg").textContent = e.message; }
+}
+$("#reconectar").onclick = async () => { $("#tg").textContent = "conectando…"; await api("/api/reconectar", {method: "POST"}).catch(() => {}); estado(); };
+
+// ---------------------------------------------------------------- destino (grupo o tema)
+let CHATS = null;
+async function verDestinos() {
+  document.body.classList.add("ficha");
+  if (movil.matches) history.pushState({ficha: true}, "", location.pathname);
+  $("#destinos_panel").hidden = false; $("#detalle").hidden = true; scrollTo(0, 0);
+  pintarUsados(await api("/api/destinos").catch(e => ({lista: [], error: e.message})));
+}
+function pintarUsados(d) {
+  const a = d.actual || {}, es = x => x.chat === a.chat && (x.tema || null) === (a.tema || null);
+  $("#destinos_usados").innerHTML = (d.error ? `<p class="mute">${esc(d.error)}</p>` : "") + (d.lista || []).map(x => `<div class="fila">
+      <label><input type="radio" name="destino" data-chat="${x.chat}" data-tema="${x.tema || ""}" ${es(x) ? "checked" : ""}> ${esc(x.nombre)}</label>
+      ${es(x) ? `<span class="etq ok">ahora</span>` : `<button class="quitar_destino" data-chat="${x.chat}" data-tema="${x.tema || ""}" title="Quitar de la lista">✕</button>`}
+    </div>`).join("") || `<p class="mute">Aún no hay ninguno: elige abajo.</p>`;
+}
+async function usarDestino(chat, tema) {
+  try {
+    const d = await api("/api/destinos/actual", {method: "PUT", body: JSON.stringify({chat, tema: tema || null})});
+    pintarUsados(d); await estado();
+  } catch (e) { alert(e.message); verDestinos(); }
+}
+async function pintarChats() {
+  if (!CHATS) {
+    try { CHATS = await api("/api/r/dialogos"); }
+    catch (e) { $("#destinos_todos").innerHTML = `<p class="mute">${esc(e.message)}</p>`; return; }
+  }
+  const q = $("#destinos_buscar").value.trim().toLowerCase();
+  const ds = CHATS.filter(d => !q || (d.nombre + " " + d.temas.map(t => t.titulo).join(" ")).toLowerCase().includes(q));
+  $("#destinos_todos").innerHTML = ds.map(d => `<div>
+    <label><input type="radio" name="destino" data-chat="${d.chat}" data-tema=""> ${esc(d.nombre)}
+      <span class="mute">${d.tipo}${d.temas.length ? " · General" : ""}</span></label>
+    ${d.temas.length ? `<div class="temas">${d.temas.filter(t => t.id !== 1).map(t => `<label><input type="radio" name="destino" data-chat="${d.chat}" data-tema="${t.id}"> ${esc(t.titulo)}</label>`).join("")}</div>` : ""}
+  </div>`).join("") || `<p class="mute">Nada con «${esc(q)}».</p>`;
+}
+$("#tg").onclick = verDestinos;
+$("#tg").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); verDestinos(); } };
+$("#destinos_mas").ontoggle = () => { if ($("#destinos_mas").open) pintarChats(); };
+$("#destinos_buscar").oninput = () => pintarChats();
+$("#destinos_panel").onchange = e => { const r = e.target.closest("input[name=destino]"); if (r) usarDestino(+r.dataset.chat, +r.dataset.tema || null); };
+$("#destinos_panel").onclick = async e => {
+  const b = e.target.closest(".quitar_destino"); if (!b) return;
+  pintarUsados(await api(`/api/destinos?chat=${b.dataset.chat}&tema=${b.dataset.tema}`, {method: "DELETE"}).then(async r => ({...r, actual: (await api("/api/destinos")).actual})).catch(e => ({error: e.message})));
+};
+function cerrarDestinos() { $("#destinos_panel").hidden = true; $("#detalle").hidden = false; if (!S) verLista(); }
+$("#cerrar_destinos").onclick = () => { cerrarDestinos(); if (movil.matches && !S) history.back(); };
+document.addEventListener("click", e => { if (e.target.closest(".cambiar_destino")) { e.preventDefault(); verDestinos(); } });
+
+let tBuscar;
+$("#buscar").oninput = () => { clearTimeout(tBuscar); tBuscar = setTimeout(cargarLista, 250); };
+$("#filtro").onchange = () => pintarLista();
+crearFiltros($("#caja_filtros"), () => pintarLista());
+const movil = matchMedia("(max-width:800px)");
+function verLista() { document.body.classList.remove("ficha"); }
+$("#volver").onclick = () => { if (history.state && history.state.ficha) history.back(); else { verLista(); history.replaceState(null, "", location.pathname); } };
+addEventListener("popstate", () => { if (!(history.state && history.state.ficha)) verLista(); });
+let LISTA = [];
+async function cargarLista() {
+  const q = $("#buscar").value.trim();
+  LISTA = await api("/api/series?q=" + encodeURIComponent(q));
+  LISTA.forEach(s => s.m.tipo = TIPOS.find(T => s.m.etiquetas.some(t => t.toLowerCase() === T.toLowerCase())) || "");
+  opcionesFiltros(LISTA);
+  pintarLista();
+}
+
+function pintarLista() {
+  const f = $("#filtro").value, d = LISTA.filter(s => (!f || (f === "si") === !!s.enviada) && pasaFiltros(s));
+  $("#cuantas").textContent = `${d.length} series`;
+  $("#lista").innerHTML = d.map(s => `<div class="serie${S && S.id === s.id ? " sel" : ""}" data-id="${s.id}">
+    <span>${s.enviada ? '<span class="ok" title="enviada ' + esc(s.enviada) + '">✓</span> ' : ""}${esc(s.titulo)}</span><small>${esc(s.biblioteca)} · ${s.libros}</small></div>`).join("") || '<p class="mute">Nada.</p>';
+  document.querySelectorAll(".serie").forEach(e => e.onclick = () => abrir(e.dataset.id, true));
+}
+
+function ponerMarca(marca) {   // en la ficha y en la lista
+  S.marca = marca;
+  const s = LISTA.find(x => x.id === S.id);
+  if (s) s.enviada = marca ? marca.fecha : null;
+  pintarLista();
+  const e = $("#marca");
+  if (e) {
+    e.textContent = marca ? "Quitar marca de enviada" : "Marcar como enviada";
+    $("#marca_txt").textContent = marca ? `✓ Enviada ${marca.fecha}${marca.como === "manual" ? " (a mano)" : ""}` : "Sin enviar";
+  }
+}
+
+// ---------------------------------------------------------------- serie
+async function abrir(id, desdeLista) {
+  document.body.classList.add("ficha");
+  if (desdeLista && movil.matches && !(history.state && history.state.ficha)) history.pushState({ficha: true}, "", "#" + id);
+  else history.replaceState({ficha: true}, "", "#" + id);
+  scrollTo(0, 0);
+  $("#destinos_panel").hidden = true; $("#detalle").hidden = false;
+  $("#detalle").innerHTML = '<p class="mute">Cargando…</p>';
+  S = await api("/api/series/" + id);
+  S.excluidos = new Set(S.config.excluidos || []);
+  document.querySelectorAll(".serie").forEach(e => e.classList.toggle("sel", e.dataset.id === id));
+  pintar();
+}
+
+function pintar() {
+  $("#detalle").innerHTML = `
+    <div class="cab"><img src="/api/portada/serie/${S.id}" alt="">
+      <div><h2>${esc(S.titulo)}</h2><div class="mute">${esc(S.biblioteca)} · ${esc(S.ruta)} · ${S.libros} libros</div>
+      <div class="mute">Guion: ${esc(S.guion.join(", ") || "—")} · Dibujo: ${esc(S.dibujo.join(", ") || "—")} · ${esc(S.fecha || "sin fecha")}</div>
+      <div class="mute">${[S.m.editorial, S.m.estado, S.m.total && S.m.total + " en total"].filter(Boolean).map(esc).join(" · ")}</div>
+      <div class="chips">${chipsFicha(S.m)}</div>
+      <div class="fila"><span id="marca_txt" class="enviado"></span><button id="marca"></button></div></div></div>
+    <section><h3>Sinopsis</h3>
+      <textarea id="sinopsis" rows="5">${esc(S.sinopsis)}</textarea>
+      <div class="fila"><button id="guardar_sinopsis">Guardar en Komga</button>
+      <span class="mute" id="sinopsis_msg">${S.sinopsis_bloqueada ? "Corregida a mano (bloqueada en Komga)." : "Se usa en el pie de la foto; corrígela aquí si no vale."}</span></div>
+    </section>
+    <section><h3>Foto de la serie</h3>
+      <textarea id="pie" rows="9"></textarea>
+      <div class="fila"><span class="cuenta" id="cuenta"></span>
+        <label><input type="checkbox" id="con_foto" checked> mandar la foto</label>
+        <select id="foto"><option value="serie">portada de la serie</option><option value="libro">1.ª página del primer libro</option></select></div>
+    </section>
+    <section><h3>Archivos</h3>
+      <div id="resumen" class="fila mute"></div>
+      <div id="grupos"></div>
+      <div class="fila"><button class="pri" id="enviar_todo">Enviar la serie</button>
+        <button id="guardar_sel">Guardar selección</button><span class="mute" id="enviado_serie"></span></div>
+      <div class="mute">Se envía a <a href="#" class="a_donde cambiar_destino" title="Cambiar">${esc(DESTINO || "—")}</a></div>
+    </section>`;
+  $("#sinopsis").oninput = () => { if (!S.pieEditado) { $("#pie").value = pie(); contar(); } };
+  $("#pie").value = pie(); contar();
+  $("#pie").oninput = () => { S.pieEditado = true; contar(); };
+  $("#guardar_sinopsis").onclick = guardarSinopsis;
+  $("#marca").onclick = async () => ponerMarca((await api(`/api/series/${S.id}/marca`, {method: "PUT",
+    body: JSON.stringify({enviada: !S.marca})})).marca);
+  ponerMarca(S.marca);
+  $("#guardar_sel").onclick = guardarSeleccion;
+  $("#enviar_todo").onclick = () => enviar(grupos(), true, $("#enviar_todo"));
+  pintarGrupos();
+}
+
+// Volúmenes: solo si los nombres dan más de un «Volumen N» distinto
+function grupos() {
+  const libros = S.libros_lista.filter(b => !S.excluidos.has(b.id));
+  const nums = [...new Set(libros.map(b => b.volumen).filter(v => v != null))].sort((a, b) => a - b);
+  if (nums.length < 2) return [{titulo: "", libros}];
+  const out = nums.map(n => ({titulo: `Volumen ${n}`, libros: libros.filter(b => b.volumen === n)}));
+  const sueltos = libros.filter(b => b.volumen == null);
+  if (sueltos.length) out.push({titulo: "", libros: sueltos, sueltos: true});
+  return out;
+}
+
+function todos() {   // todos los libros (también los excluidos) agrupados igual, para pintar las casillas
+  const nums = [...new Set(S.libros_lista.map(b => b.volumen).filter(v => v != null))];
+  if (nums.length < 2) return [{titulo: "", libros: S.libros_lista}];
+  const out = nums.sort((a, b) => a - b).map(n => ({titulo: `Volumen ${n}`, n, libros: S.libros_lista.filter(b => b.volumen === n)}));
+  const sueltos = S.libros_lista.filter(b => b.volumen == null);
+  if (sueltos.length) out.push({titulo: "", libros: sueltos, sueltos: true});
+  return out;
+}
+
+const paquetes = n => Math.ceil(n / ALBUM);
+
+function pintarGrupos() {
+  const gs = grupos(), vol = gs.some(g => g.titulo), n = gs.reduce((a, g) => a + g.libros.length, 0);
+  const p = gs.reduce((a, g) => a + paquetes(g.libros.length), 0);
+  $("#resumen").textContent = `${n} archivos${vol ? ` en ${gs.filter(g => g.titulo).length} volúmenes` : ""}, ${p} paquete${p > 1 ? "s" : ""} de hasta ${ALBUM}, ${PAUSA} s de pausa entre paquetes.`;
+  $("#grupos").innerHTML = todos().map((g, k) => {
+    const activos = g.libros.filter(b => !S.excluidos.has(b.id)), env = activos.length && enviado(activos);
+    return `<div class="${vol ? "vol" : ""}" data-k="${k}">
+      ${vol ? `<div class="fila">${activos[0] ? `<img src="/api/portada/libro/${activos[0].id}" alt="" loading="lazy">` : ""}
+        <b>${g.sueltos ? "Sin número de volumen" : esc(g.titulo)}</b>
+        <span class="mute">${activos.length} archivos · ${paquetes(activos.length)} paquete(s)${g.sueltos ? " · van al final, sin foto" : ` · foto de la 1.ª página con el pie «${esc(g.titulo)}»`}</span>
+        ${env ? `<span class="enviado">✓ enviado ${esc(env)}</span>` : ""}
+        ${!g.sueltos && activos.length ? `<button class="enviar_vol">Enviar solo este volumen</button>` : ""}</div>` : ""}
+      <details ${vol ? "" : "open"}><summary class="mute">Archivos (desmarca duplicados o los que no quieras mandar)</summary>
+      <div class="libros">${g.libros.map(b => `<label class="${S.excluidos.has(b.id) ? "fuera" : ""}"><input type="checkbox" data-id="${b.id}" ${S.excluidos.has(b.id) ? "" : "checked"}> ${esc(b.nombre)} <span class="mute">${esc(b.tam)}</span></label>`).join("")}</div></details></div>`;
+  }).join("");
+  document.querySelectorAll("#grupos .libros input").forEach(c => c.onchange = () => {
+    c.checked ? S.excluidos.delete(c.dataset.id) : S.excluidos.add(c.dataset.id);
+    pintarGrupos();
+  });
+  document.querySelectorAll(".enviar_vol").forEach(b => b.onclick = () => {
+    const g = todos()[+b.closest("[data-k]").dataset.k];
+    enviar([{titulo: g.titulo, libros: g.libros.filter(x => !S.excluidos.has(x.id))}], false, b);
+  });
+  const env = n && enviado(gs.flatMap(g => g.libros));
+  $("#enviado_serie").textContent = env ? `✓ serie enviada ${env}` : "";
+}
+
+// «Paco Roca - El faro» / «Roca, Paco - El faro» -> «El faro» (el autor ya va en su línea)
+const palabras = t => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").match(/[a-z0-9]+/g) || [];
+function tituloLimpio(autores) {
+  const partes = S.titulo.split(" - ");
+  if (partes.length < 2) return S.titulo;
+  const nombres = new Set(autores.flatMap(palabras)), pre = palabras(partes[0]);
+  return pre.length && pre.every(w => nombres.has(w)) ? partes.slice(1).join(" - ").trim() : S.titulo;
+}
+
+function unicos(listas) { return [...new Set(listas.flat())]; }
+
+function recortar(txt, max) {
+  if (txt.length <= max) return txt;
+  const corte = txt.slice(0, max), p = corte.lastIndexOf(". ");
+  return p > max * 0.5 ? corte.slice(0, p + 1) : corte.slice(0, corte.lastIndexOf(" ")) + "…";
+}
+
+function pie() {
+  const libros = S.libros_lista;
+  const guion = unicos(libros.map(b => b.guion)), dibujo = unicos(libros.map(b => b.dibujo));
+  const fechas = libros.map(b => b.fecha).filter(Boolean).sort();
+  const anio = (fechas[0] || S.fecha || "").slice(0, 4);
+  const cab = [`✏️Escritor: ${(S.guion.length ? S.guion : guion).join(", ")}`,
+               `🎨Dibujante: ${(S.dibujo.length ? S.dibujo : dibujo).join(", ")}`,
+               `📚Título: ${tituloLimpio([...guion, ...S.guion])}`,
+               `📅Fecha de lanzamiento: ${anio}`].join("\n");
+  const sin = ($("#sinopsis").value.trim() || (libros.length === 1 ? libros[0].sinopsis : "")).replace(/\s+\n/g, "\n");
+  return sin ? cab + "\n\n" + recortar(sin, Math.min(BREVE, MAX_PIE - cab.length - 2)) : cab;
+}
+
+function contar() {
+  const n = $("#pie").value.trim().length, c = $("#cuenta");
+  c.textContent = `${n}/${MAX_PIE}`; c.classList.toggle("mal", n > MAX_PIE);
+}
+
+function enviado(libros) {   // fecha del último envío que incluyó todos estos libros
+  const ids = libros.map(b => b.id);
+  return S.enviados.filter(e => ids.every(i => e.libros.includes(i))).map(e => e.fecha).pop();
+}
+
+async function guardarSinopsis() {
+  const m = $("#sinopsis_msg");
+  try { await api(`/api/series/${S.id}/sinopsis`, {method: "POST", body: JSON.stringify({texto: $("#sinopsis").value})});
+        m.textContent = "Guardada y bloqueada en Komga."; }
+  catch (e) { m.textContent = "Error: " + e.message; }
+}
+
+async function guardarSeleccion() {
+  S.config = await api(`/api/series/${S.id}/config`, {method: "PUT",
+    body: JSON.stringify({titulo: S.titulo, excluidos: [...S.excluidos]})});
+  $("#guardar_sel").textContent = "Guardada ✓"; setTimeout(() => $("#guardar_sel").textContent = "Guardar selección", 1500);
+}
+
+async function enviar(gs, conSerie, boton) {
+  gs = gs.filter(g => g.libros.length);
+  if (!gs.length) return alert("No hay archivos marcados.");
+  if (enviado(gs.flatMap(g => g.libros)) && !confirm("Esto ya se envió. ¿Mandarlo otra vez?")) return;
+  boton.disabled = true;
+  try {
+    await api("/api/enviar", {method: "POST", body: JSON.stringify({
+      serie: S.id, titulo: S.titulo, pie: $("#pie").value, foto: $("#foto").value,
+      con_foto: conSerie && $("#con_foto").checked,
+      grupos: gs.map(g => ({titulo: g.titulo, libros: g.libros.map(x => ({id: x.id, nombre: x.nombre}))}))})});
+    boton.textContent = "En cola ✓"; vigilar();
+  } catch (e) { alert(e.message); boton.disabled = false; }
+}
+
+// ---------------------------------------------------------------- progreso
+let tVigilar;
+async function vigilar() {
+  clearTimeout(tVigilar);
+  const d = await api("/api/trabajos").catch(() => []);
+  $("#trabajos").hidden = !d.length;
+  $("#trabajos_lista").innerHTML = d.map(t => `<div class="trab ${t.estado}">
+    <b>${esc(t.titulo)}</b>${t.destino ? ` <span class="mute">→ ${esc(t.destino)}</span>` : ""}${t.volumenes ? ` · ${t.volumenes} vol.` : ""} · ${t.n} archivo${t.n > 1 ? "s" : ""} · ${esc(t.estado)} — ${esc(t.fase)}
+    <div class="barra"><div style="width:${Math.round(t.progreso * 100)}%"></div></div></div>`).join("");
+  if (d.some(t => t.estado === "en cola" || t.estado === "enviando")) {
+    vigilar.pendiente = true; tVigilar = setTimeout(vigilar, 2000); return;
+  }
+  if (vigilar.pendiente) {   // acaba de terminar algo: refrescar marcas de la lista y de la ficha abierta
+    vigilar.pendiente = false; cargarLista();
+    if (S) { const d2 = await api("/api/series/" + S.id); S.enviados = d2.enviados; pintarGrupos(); ponerMarca(d2.marca); }
+  }
+}
+
+estado(); cargarLista(); vigilar();
+if (location.hash.length > 1) abrir(location.hash.slice(1));
+</script>
+</body>
+</html>

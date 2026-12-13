@@ -1,0 +1,648 @@
+"""Recibir: catálogo de los cómics que llegan a canales y grupos de Telegram, con descarga a Komga.
+
+Usa la misma sesión de Telegram que el envío (no puede haber dos procesos con la misma sesión).
+Las fuentes (canales, grupos y temas) se eligen en la web. Cada cierto tiempo, o al pulsar «Actualizar»,
+lee los mensajes nuevos y guarda solo las fotos y los archivos de cómic. Agrupa los mensajes en fichas:
+una foto con pie abre una ficha y los archivos que vienen detrás, hasta la siguiente foto, son suyos.
+Una foto cuyo pie es solo «Volumen N» separa volúmenes dentro de la ficha, como hace el envío.
+Del pie se sacan título, guion, dibujo, fecha y sinopsis (✏️Escritor: / 🎨Dibujante: / 📚Título: / 📅Fecha…).
+
+Las descargas van a <biblioteca de Komga>/<RECIBIR_CARPETA>/<serie>/ y después se pide a Komga que
+escanee la biblioteca. comics_sync.py no toca esas carpetas (están solo en la máquina de Komga).
+
+Fichas de datos (../scripts/metadatos.py: AniList, ComicVine, Wikipedia y Gemini): un hilo las busca poco a
+poco para lo que tiene archivos, lo más nuevo primero (RECIBIR_DATOS_PAUSA segundos entre una y otra, 10;
+como mucho RECIBIR_DATOS_DIA al día, 100); al abrir una ficha sin datos pasa la primera. Dan los filtros de
+género, edad, tipo, guion y dibujo, y al descargar van a la serie de Komga (géneros, edad, autores...).
+
+Variables: RECIBIR_CARPETA (Telegram), RECIBIR_INICIO (mensajes que se leen la primera vez de cada fuente,
+2000), RECIBIR_CADA (minutos entre lecturas automáticas, 60; 0 = solo a mano).
+Datos en ~/.local/state/comics_envio/comics.db (la misma base que el envío): fuentes, mensajes, descargas y
+fichas de datos. La base se puede reducir desde la web («Canales…» › Base de datos): borra los mensajes más
+antiguos y las fichas de datos que ya no use ningún mensaje (los registros de descargas se quedan).
+"""
+import json
+import os
+import queue
+import re
+import threading
+import time
+import traceback
+import unicodedata
+import uuid
+from pathlib import Path
+
+from flask import Response, abort, jsonify, request, send_file
+
+EXT = {".cbz", ".cbr", ".cb7", ".cbt", ".pdf", ".epub", ".zip", ".rar", ".7z"}
+SOLO_VOLUMEN = re.compile(r"^\W*vol(?:umen|ume)?\.?\s*0*(\d+)\W*$", re.I)
+CARPETA = os.environ.get("RECIBIR_CARPETA", "Telegram")
+INICIO = int(os.environ.get("RECIBIR_INICIO", "2000"))
+CADA = int(os.environ.get("RECIBIR_CADA", "60"))
+DATOS_PAUSA = int(os.environ.get("RECIBIR_DATOS_PAUSA", "10"))
+DATOS_DIA = int(os.environ.get("RECIBIR_DATOS_DIA", "100"))
+SEP_AUTORES = re.compile(r"\s*(?:,|;|&|/|\by\b|\band\b)\s*")
+
+CLAVES = {
+    "titulo": ("título", "titulo", "title", "serie", "nombre", "obra"),
+    "guion": ("escritor", "escritores", "guion", "guión", "guionista", "guionistas", "autor", "autores", "autora",
+              "writer", "writers", "author", "historia"),
+    "dibujo": ("dibujante", "dibujantes", "dibujo", "artista", "artistas", "arte", "artist", "ilustrador",
+               "ilustración", "ilustracion", "lápices", "lapices"),
+    "fecha": ("fecha", "fecha de lanzamiento", "fecha de publicación", "fecha de publicacion", "lanzamiento",
+              "publicación", "publicacion", "año", "ano", "year", "publicado"),
+    "sinopsis": ("sinopsis", "argumento", "resumen", "reseña", "resena", "descripción", "descripcion", "synopsis"),
+}
+ROTULO = {k: set(v) for k, v in CLAVES.items()}
+
+
+def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, aplicar_komga=None):
+    """Añade /recibir y /api/r/* a la app. tg() da el cliente de Telegram; bibliotecas() la lista de
+    {id, nombre, carpeta} de Komga que están en este disco; escanear(id) pide un escaneo; series_komga()
+    los títulos de las series que ya hay en Komga."""
+    R = Path(estado) / "recibir"          # aquí estaban los .json de antes
+    FOTOS = Path(cache) / "recibir"
+    FOTOS.mkdir(parents=True, exist_ok=True)
+    AJUSTES = bd.tabla("ajustes")                    # "fuentes": [{chat, tema, nombre}]
+    LECTURAS = bd.tabla("lecturas", cache=True)      # fuente -> {"ultimo": id, "leido": fecha}
+    DESCARGAS = bd.tabla("descargas", cache=True)    # "fuente/archivo" -> {"ruta", "fecha"}
+    DATOS = bd.tabla("datos", cache=True)            # clave del título -> ficha de datos (metadatos.py)
+    MENSAJES = bd.mensajes()                         # por fuente
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    import metadatos
+    datos_estado = {"hoy": "", "n": 0, "fallos": 0, "error": "", "buscando": ""}
+    prisa = []            # fichas que alguien ha abierto: van primero
+    cerrojo, lectura = threading.Lock(), threading.Lock()
+    lect = {"estado": "parado", "fase": "", "fin": None}
+    trabajos, cola = {}, queue.Queue()
+    _fichas = {}          # clave -> (versión de los mensajes, fichas)
+
+    # ---------------------------------------------------------------- datos
+    def migrar_json():
+        """Pasa a la base los .json de antes (una vez) y los borra."""
+        def cargar(p):
+            try:
+                return json.loads(p.read_text())
+            except (OSError, ValueError):
+                return None
+
+        if not R.is_dir():
+            return
+        d = cargar(R / "fuentes.json")
+        if d is not None:
+            AJUSTES.put("fuentes", d)
+        for nombre, tabla in (("descargas.json", DESCARGAS), ("datos.json", DATOS)):
+            d = cargar(R / nombre)
+            if d:
+                tabla.poner_varias(d)
+        for p in R.glob("mensajes_*.json"):
+            d = cargar(p)
+            if d is None:
+                continue
+            c = p.stem[len("mensajes_"):]
+            MENSAJES.meter(c, d.get("mensajes", []))
+            LECTURAS.put(c, {"ultimo": d.get("ultimo", 0), "leido": d.get("leido")})
+        for p in list(R.glob("*.json")) + list(R.glob("*.tmp")):
+            p.unlink()
+        try:
+            R.rmdir()
+        except OSError:
+            pass
+        bd.vaciar_wal()
+
+    def clave(f):
+        return f"{f['chat']}" + (f"t{f['tema']}" if f.get("tema") else "")
+
+    def fuentes():
+        return [dict(f) for f in AJUSTES.get("fuentes", [])]
+
+    def descargas():
+        return DESCARGAS.todo()
+
+    # ---------------------------------------------------------------- Telegram
+    def cli():
+        t = tg()
+        if not t or not t.cliente or t.error:
+            raise RuntimeError("Telegram no está conectado: " + (t.error if t and t.error else "conectando…"))
+        return t
+
+    def resumir(m):
+        if m.photo:
+            return {"id": m.id, "fecha": m.date.strftime("%Y-%m-%d %H:%M"), "tipo": "foto", "texto": m.message or "",
+                    "album": m.grouped_id}
+        if m.document and m.file:
+            nombre = m.file.name or ""
+            if Path(nombre).suffix.lower() not in EXT:
+                return None
+            return {"id": m.id, "fecha": m.date.strftime("%Y-%m-%d %H:%M"), "tipo": "doc", "texto": m.message or "",
+                    "nombre": nombre, "bytes": m.file.size or 0, "album": m.grouped_id}
+        return None
+
+    async def _leer_fuente(t, f, desde):
+        ent = await t.cliente.get_entity(f["chat"])
+        kw = {"min_id": desde} if desde else {"limit": INICIO}
+        tema = f.get("tema")
+        if tema and tema != 1:
+            kw["reply_to"] = tema
+        out = []
+        async for m in t.cliente.iter_messages(ent, **kw):
+            if tema == 1 and m.reply_to and getattr(m.reply_to, "forum_topic", False):
+                continue          # en el General solo lo que no es de otro tema
+            e = resumir(m)
+            if e:
+                out.append(e)
+        return out
+
+    def leer_fuentes(solo=None):
+        if not lectura.acquire(blocking=False):
+            return False
+        try:
+            t = cli()
+            lect.update(estado="leyendo", fase="")
+            for f in fuentes():
+                c = clave(f)
+                if solo and c != solo:
+                    continue
+                lect["fase"] = f["nombre"]
+                ultimo = LECTURAS.get(c, {}).get("ultimo", 0)
+                nuevos = t.ejecutar(_leer_fuente(t, f, ultimo), 1800)
+                MENSAJES.meter(c, nuevos)
+                LECTURAS.put(c, {"ultimo": max([ultimo] + [m["id"] for m in nuevos]),
+                                 "leido": time.strftime("%Y-%m-%d %H:%M")})
+            lect.update(estado="ok", fase="", fin=time.strftime("%Y-%m-%d %H:%M"))
+        except Exception as e:
+            lect.update(estado="error", fase=f"{type(e).__name__}: {e}")
+            traceback.print_exc()
+        finally:
+            lectura.release()
+        return True
+
+    def en_segundo_plano(solo=None):
+        threading.Thread(target=leer_fuentes, args=(solo,), daemon=True, name="recibir-leer").start()
+
+    def periodico():
+        time.sleep(60)
+        while CADA > 0:
+            leer_fuentes()
+            time.sleep(CADA * 60)
+
+    # ---------------------------------------------------------------- fichas
+    def limpia(linea):
+        linea = re.sub(r"[*_`~]+", "", linea)                       # negritas y cursivas de Markdown
+        return re.sub(r"^[^\w¿¡«\"'(\[]+", "", linea).strip()       # emojis y viñetas del principio
+
+    def datos(texto):
+        d = {"titulo": "", "guion": "", "dibujo": "", "fecha": "", "otros": []}
+        resto = []
+        for linea in texto.splitlines():
+            s = limpia(linea)
+            k, sep, v = s.partition(":")
+            k = k.strip().lower()
+            campo = next((c for c, r in ROTULO.items() if k in r), None) if sep and len(k) < 30 else None
+            if campo == "sinopsis":
+                resto.append(v.strip())
+            elif campo:
+                if not d[campo]:
+                    d[campo] = v.strip()
+            elif sep and 0 < len(k) < 25 and v.strip() and len(v) < 120 and sum(1 for x in resto if x) <= 1:
+                d["otros"].append([s.partition(":")[0].strip(), v.strip()])     # Editorial: …, Idioma: …
+            else:
+                resto.append(linea.strip())
+        while resto and not resto[0]:
+            resto.pop(0)
+        if not d["titulo"] and resto and len(limpia(resto[0])) <= 60:
+            d["titulo"] = limpia(resto.pop(0))
+        d["sinopsis"] = "\n".join(resto).strip()
+        return d
+
+    def titulo_de_archivo(nombre):
+        s = Path(nombre).stem
+        s = re.sub(r"[\[(][^\])]*[\])]", " ", s)
+        s = re.sub(r"[._]+", " ", s)
+        s = re.sub(r"\s*(#|n[º°o]\.?|vol(umen|ume)?\.?|tomo)?\s*\d+\s*$", "", s, flags=re.I)
+        return re.sub(r"\s+", " ", s).strip(" -") or Path(nombre).stem
+
+    def agrupar(c, mensajes):
+        fichas, cur = [], None
+
+        def nueva(m, foto, texto):
+            nonlocal cur
+            cur = {"id": f"{c}~{m['id']}", "fuente": c, "cuando": m["fecha"], "foto": foto, "texto": texto, "items": []}
+            fichas.append(cur)
+
+        for m in mensajes:
+            texto = m["texto"].strip()
+            n_arch = sum(1 for x in cur["items"] if "archivo" in x) if cur else 0
+            if m["tipo"] == "foto":
+                v = SOLO_VOLUMEN.match(texto) if texto else None
+                if v and cur:
+                    cur["items"].append({"volumen": int(v.group(1)), "foto": m["id"]})
+                elif texto:
+                    nueva(m, m["id"], texto)
+                elif cur is None or n_arch:
+                    nueva(m, m["id"], "")
+                elif not cur["foto"]:
+                    cur["foto"] = m["id"]
+            else:
+                if texto and len(texto) >= 40 and (cur is None or n_arch):
+                    nueva(m, None, texto)        # archivo con su propio pie: ficha sin foto
+                elif cur is None:
+                    nueva(m, None, "")
+                cur["items"].append({"archivo": m["id"], "nombre": m["nombre"], "bytes": m["bytes"]})
+        for f in fichas:
+            d = datos(f["texto"])
+            archivos = [x for x in f["items"] if "archivo" in x]
+            if not d["titulo"] and archivos:
+                d["titulo"] = titulo_de_archivo(archivos[0]["nombre"])
+            f.update(d)
+            f["n"] = len(archivos)
+            f["bytes"] = sum(x["bytes"] for x in archivos)
+        return fichas
+
+    def fichas_de(c):
+        v = (MENSAJES.version(c), MENSAJES.version(None))
+        if c not in _fichas or _fichas[c][0] != v:
+            _fichas[c] = (v, agrupar(c, MENSAJES.lista(c)))
+        return _fichas[c][1]
+
+    def norma(s):
+        s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+        return " ".join(re.findall(r"[a-z0-9]+", s))
+
+    def buscar_ficha(fid):
+        c = fid.split("~", 1)[0]
+        f = next((x for x in fichas_de(c) if x["id"] == fid), None)
+        if not f:
+            abort(404)
+        return f
+
+    def nombre_seguro(s, defecto="sin nombre"):
+        s = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", s or "")
+        s = re.sub(r"\s+", " ", s).strip(" .")
+        return s[:120] or defecto
+
+    def enlace(c, mid):
+        chat = c.split("t", 1)[0]
+        return f"https://t.me/c/{chat[4:]}/{mid}" if chat.startswith("-100") else None
+
+    # ---------------------------------------------------------------- fichas de datos
+    def clave_datos(x):
+        return norma(x["titulo"])
+
+    def todos_datos():
+        return DATOS.todo()
+
+    def autores_pie(x, campo):
+        return [a for a in SEP_AUTORES.split(x.get(campo) or "") if a.strip()]
+
+    def resumen_datos(x, d):
+        """Lo que usan los filtros: de la ficha de datos y, si falta, del pie."""
+        d = d or {}
+        return {"generos": d.get("generos") or [], "edad": d.get("edad") or "", "tipo": d.get("tipo") or "",
+                "guion": d.get("guion") or autores_pie(x, "guion"), "dibujo": d.get("dibujo") or autores_pie(x, "dibujo")}
+
+    def buscar_datos(x):
+        archivos = [i["nombre"] for i in x["items"] if "archivo" in i]
+        pistas = " ".join(autores_pie(x, "guion")[:2] + autores_pie(x, "dibujo")[:1])
+        datos_estado["buscando"] = x["titulo"]
+        try:
+            d = metadatos.buscar(x["titulo"], pistas=pistas, texto=x["texto"], sinopsis=x.get("sinopsis") or "",
+                                 archivos=archivos)
+        finally:
+            datos_estado["buscando"] = ""
+        DATOS.put(clave_datos(x), d)
+        aplicar_si_descargada(x, d)
+        return d
+
+    def siguiente_sin_datos():
+        hechos = todos_datos()
+        while prisa:
+            fid = prisa.pop(0)
+            c = fid.split("~", 1)[0]
+            x = next((y for y in fichas_de(c) if y["id"] == fid), None)
+            if x and x["titulo"] and clave_datos(x) not in hechos:
+                return x
+        candidatas = [x for f in fuentes() for x in fichas_de(clave(f)) if x["n"] and x["titulo"]]
+        candidatas.sort(key=lambda x: x["cuando"], reverse=True)
+        return next((x for x in candidatas if clave_datos(x) not in hechos), None)
+
+    def trabajador_datos():
+        time.sleep(30)
+        while True:
+            hoy = time.strftime("%Y-%m-%d")
+            if datos_estado["hoy"] != hoy:
+                datos_estado.update(hoy=hoy, n=0)
+            x = None if datos_estado["n"] >= DATOS_DIA or not os.environ.get("GEMINI_API_KEY") else siguiente_sin_datos()
+            if not x:
+                time.sleep(60)
+                continue
+            try:
+                buscar_datos(x)
+                datos_estado["n"] += 1
+                datos_estado.update(fallos=0, error="")
+            except Exception as e:
+                datos_estado["fallos"] += 1
+                datos_estado["error"] = f"{x['titulo']}: {e}"[:300]
+                traceback.print_exc()
+                if datos_estado["fallos"] >= 3:
+                    time.sleep(1800)          # ¿cuota de Gemini? se para media hora
+            time.sleep(DATOS_PAUSA)
+
+    # ---------------------------------------------------------------- descargas
+    def trabajador():
+        while True:
+            t = cola.get()
+            t["estado"] = "descargando"
+            try:
+                descargar(t)
+                t["estado"], t["fase"], t["progreso"] = "ok", "descargado", 1
+            except Exception as e:
+                t["estado"], t["fase"] = "error", f"{type(e).__name__}: {e}"
+                traceback.print_exc()
+
+    def descargar(t):
+        cl = cli()
+        f = next((x for x in fuentes() if clave(x) == t["fuente"]), None)
+        if not f:
+            raise RuntimeError("esa fuente ya no está en la lista")
+        destino = Path(t["destino"])
+        destino.mkdir(parents=True, exist_ok=True)
+        total = sum(a["bytes"] for a in t["archivos"]) or 1
+        hecho = 0
+        ent = cl.ejecutar(cl.cliente.get_entity(f["chat"]), 120)
+        for i, a in enumerate(t["archivos"], 1):
+            t["fase"] = f"{i}/{len(t['archivos'])} {a['nombre']}"
+            final = destino / nombre_seguro(Path(a["nombre"]).name, f"{a['archivo']}.cbz")
+            if not (final.exists() and final.stat().st_size == a["bytes"]):
+                m = cl.ejecutar(cl.cliente.get_messages(ent, ids=a["archivo"]), 120)
+                if not m or not m.document:
+                    raise RuntimeError(f"el mensaje de {a['nombre']} ya no existe")
+                parte = final.with_name(final.name + ".part")
+                base = hecho
+
+                def avance(n, _total, base=base):
+                    t["progreso"] = (base + n) / total
+
+                cl.ejecutar(cl.cliente.download_media(m, file=str(parte), progress_callback=avance), 6 * 3600)
+                parte.replace(final)
+            hecho += a["bytes"]
+            t["progreso"] = hecho / total
+            DESCARGAS.put(f"{t['fuente']}/{a['archivo']}", {"ruta": str(final), "fecha": time.strftime("%Y-%m-%d %H:%M")})
+        if t.get("foto"):
+            portada = destino / "cover.jpg"
+            if not portada.exists():
+                try:
+                    portada.write_bytes(foto_de(t["fuente"], t["foto"]).read_bytes())
+                except Exception:
+                    traceback.print_exc()
+        t["fase"] = "pidiendo a Komga que escanee"
+        try:
+            escanear(t["biblioteca"])
+        except Exception as e:
+            t["aviso"] = f"Komga no ha escaneado: {e}"
+            return
+        x = buscar_ficha_o_nada(t["ficha"])
+        if aplicar_komga and x:
+            threading.Thread(target=aplicar_en_komga, args=(t, destino, info_komga(x)), daemon=True).start()
+
+    def fecha_pie(texto):
+        """«2015», «03/2015», «12-03-2015», «2015-03», «marzo de 2015»… -> AAAA[-MM[-DD]]."""
+        texto = texto or ""
+        m = re.search(r"\b(\d{4})-(\d{1,2})(?:-(\d{1,2}))?\b", texto)
+        if m:
+            return "-".join(f"{int(g):02d}" if i else g for i, g in enumerate(m.groups()) if g)
+        m = re.search(r"\b(?:(\d{1,2})[/.-])?(\d{1,2})[/.-](\d{4})\b", texto)
+        if m:
+            dia, mes, anyo = m.groups()
+            return f"{anyo}-{int(mes):02d}" + (f"-{int(dia):02d}" if dia else "")
+        m = re.search(r"\b(1[89]\d\d|20\d\d)\b", texto)
+        return m.group(1) if m else ""
+
+    def info_komga(x, d=None):
+        d = d if d is not None else todos_datos().get(clave_datos(x))
+        r = resumen_datos(x, d)
+        anyo = (d or {}).get("anyo_inicio")
+        return {"datos": d, "guion": r["guion"], "dibujo": r["dibujo"],
+                "sinopsis": (d or {}).get("sinopsis") or x.get("sinopsis") or "",
+                "fecha": fecha_pie(x.get("fecha")) or (str(anyo) if anyo else "")}
+
+    def aplicar_en_komga(t, destino, info):
+        try:
+            r = aplicar_komga(str(destino), info)
+            t["aviso"] = r or ""
+        except Exception as e:
+            t["aviso"] = f"datos a Komga: {e}"
+
+    def aplicar_si_descargada(x, d):
+        """La ficha de datos llega después de descargar: se la pone igualmente a las carpetas ya bajadas."""
+        if not aplicar_komga:
+            return
+        hechas = descargas()
+        carpetas = {str(Path(v["ruta"]).parent) for i in x["items"] if "archivo" in i
+                    for v in [hechas.get(f"{x['fuente']}/{i['archivo']}")] if v and v.get("ruta")}
+        for c in carpetas:
+            threading.Thread(target=aplicar_en_komga, args=({}, c, info_komga(x, d)), daemon=True).start()
+
+    def buscar_ficha_o_nada(fid):
+        c = fid.split("~", 1)[0]
+        return next((x for x in fichas_de(c) if x["id"] == fid), None)
+
+    def foto_de(c, mid):
+        p = FOTOS / f"{c}_{mid}.jpg"
+        if not p.exists():
+            cl = cli()
+            f = next((x for x in fuentes() if clave(x) == c), None)
+            if not f:
+                abort(404)
+            ent = cl.ejecutar(cl.cliente.get_entity(f["chat"]), 120)
+            m = cl.ejecutar(cl.cliente.get_messages(ent, ids=mid), 120)
+            if not m or not m.photo:
+                abort(404)
+            datos_foto = cl.ejecutar(cl.cliente.download_media(m, file=bytes), 300)
+            p.write_bytes(datos_foto)
+        return p
+
+    # ---------------------------------------------------------------- web
+    @app.get("/recibir")
+    def recibir_pagina():
+        return send_file(Path(__file__).resolve().parent / "static" / "recibir.html")
+
+    @app.get("/api/r/estado")
+    def r_estado():
+        fs = fuentes()
+        for f in fs:
+            c = clave(f)
+            f["clave"], f["leido"], f["mensajes"] = c, LECTURAS.get(c, {}).get("leido"), MENSAJES.cuantos(c)
+        return jsonify({"fuentes": fs, "lectura": lect, "carpeta": CARPETA, "cada": CADA,
+                        "datos": datos_estado | {"limite": DATOS_DIA, "hechas": len(todos_datos()),
+                                                 "gemini": bool(os.environ.get("GEMINI_API_KEY"))}})
+
+    @app.get("/api/r/dialogos")
+    def r_dialogos():
+        t = cli()
+
+        async def listar():
+            from telethon.tl.functions.messages import GetForumTopicsRequest
+            out = []
+            async for d in t.cliente.iter_dialogs(limit=400):
+                if not (d.is_group or d.is_channel):
+                    continue
+                e = {"chat": d.id, "nombre": d.name, "tipo": "canal" if d.is_channel and not d.is_group else "grupo",
+                     "temas": []}
+                if getattr(d.entity, "forum", False):
+                    try:
+                        r = await t.cliente(GetForumTopicsRequest(peer=d.entity, offset_date=None, offset_id=0,
+                                                                  offset_topic=0, limit=100))
+                        e["temas"] = [{"id": x.id, "titulo": x.title} for x in r.topics if hasattr(x, "title")]
+                    except Exception:
+                        pass
+                out.append(e)
+            return out
+
+        return jsonify(t.ejecutar(listar(), 300))
+
+    @app.put("/api/r/fuentes")
+    def r_fuentes():
+        nuevas = []
+        for f in request.get_json(force=True) or []:
+            nuevas.append({"chat": int(f["chat"]), "tema": int(f["tema"]) if f.get("tema") else None,
+                           "nombre": str(f.get("nombre") or f["chat"])[:200]})
+        AJUSTES.put("fuentes", nuevas)
+        en_segundo_plano()
+        return jsonify({"ok": True})
+
+    @app.post("/api/r/actualizar")
+    def r_actualizar():
+        if lect["estado"] == "leyendo":
+            return jsonify({"ok": True, "ya": True})
+        en_segundo_plano(request.args.get("fuente"))
+        return jsonify({"ok": True})
+
+    @app.get("/api/r/fichas")
+    def r_fichas():
+        q, solo = norma(request.args.get("q", "")), request.args.get("fuente")
+        hechas, ya, dd = descargas(), series_komga(), todos_datos()
+        out = []
+        for f in fuentes():
+            c = clave(f)
+            if solo and c != solo:
+                continue
+            for x in fichas_de(c):
+                m = resumen_datos(x, dd.get(clave_datos(x)))
+                if q and q not in norma(" ".join([x["titulo"]] + m["guion"] + m["dibujo"])):
+                    continue
+                arch = [i["archivo"] for i in x["items"] if "archivo" in i]
+                n_hechos = sum(1 for a in arch if f"{c}/{a}" in hechas)
+                out.append({"id": x["id"], "titulo": x["titulo"], "cuando": x["cuando"], "fuente": f["nombre"],
+                            "fuente_clave": c, "foto": x["foto"],
+                            "n": x["n"], "bytes": x["bytes"], "descargados": n_hechos,
+                            "en_komga": norma(x["titulo"]) in ya, "m": m,
+                            "con_datos": clave_datos(x) in dd,
+                            "titulo_datos": (dd.get(clave_datos(x)) or {}).get("titulo") or ""})
+        out.sort(key=lambda x: (x["cuando"], int(x["id"].split("~")[1])), reverse=True)
+        return jsonify(out)
+
+    @app.get("/api/r/fichas/<fid>")
+    def r_ficha(fid):
+        x = dict(buscar_ficha(fid))
+        hechas = descargas()
+        x["items"] = [dict(i, descargado=(hechas.get(f"{x['fuente']}/{i['archivo']}") or {}).get("ruta"))
+                      if "archivo" in i else i for i in x["items"]]
+        f = next((y for y in fuentes() if clave(y) == x["fuente"]), {})
+        x["fuente_nombre"] = f.get("nombre", "")
+        x["enlace"] = enlace(x["fuente"], int(fid.split("~")[1]))
+        x["en_komga"] = norma(x["titulo"]) in series_komga()
+        x["datos"] = todos_datos().get(clave_datos(x))
+        x["carpeta"] = nombre_seguro((x["datos"] or {}).get("titulo") or x["titulo"])
+        x["m"] = resumen_datos(x, x["datos"])
+        if not x["datos"] and x["titulo"] and x["id"] not in prisa:
+            prisa.insert(0, x["id"])
+        return jsonify(x)
+
+    @app.post("/api/r/fichas/<fid>/datos")
+    def r_ficha_datos(fid):
+        """Busca (o vuelve a buscar) la ficha de datos ahora mismo."""
+        x = buscar_ficha(fid)
+        try:
+            d = buscar_datos(x)
+        except Exception as e:
+            return jsonify({"error": str(e)}), 502
+        return jsonify(d)
+
+    @app.get("/api/r/foto/<c>/<int:mid>")
+    def r_foto(c, mid):
+        return send_file(foto_de(c, mid), mimetype="image/jpeg", max_age=86400)
+
+    @app.get("/api/r/bibliotecas")
+    def r_bibliotecas():
+        return jsonify([{"id": b["id"], "nombre": b["nombre"]} for b in bibliotecas()])
+
+    @app.post("/api/r/descargar")
+    def r_descargar():
+        d = request.get_json(force=True)
+        x = buscar_ficha(d["ficha"])
+        b = next((b for b in bibliotecas() if b["id"] == d.get("biblioteca")), None)
+        if not b:
+            return jsonify({"error": "elige una biblioteca"}), 400
+        quiero = {int(i) for i in d.get("archivos") or []}
+        archivos = [i for i in x["items"] if "archivo" in i and i["archivo"] in quiero]
+        if not archivos:
+            return jsonify({"error": "no hay archivos marcados"}), 400
+        destino = Path(b["carpeta"]) / CARPETA / nombre_seguro(d.get("carpeta") or x["titulo"])
+        t = {"id": uuid.uuid4().hex[:8], "ficha": x["id"], "fuente": x["fuente"], "titulo": x["titulo"],
+             "archivos": archivos, "foto": x["foto"], "destino": str(destino), "biblioteca": b["id"],
+             "estado": "en cola", "fase": "", "progreso": 0, "creado": time.time()}
+        trabajos[t["id"]] = t
+        cola.put(t)
+        return jsonify({"id": t["id"], "destino": str(destino)})
+
+    @app.get("/api/r/trabajos")
+    def r_trabajos():
+        vistos = sorted(trabajos.values(), key=lambda t: t["creado"], reverse=True)[:20]
+        return jsonify([{k: t.get(k) for k in ("id", "ficha", "titulo", "estado", "fase", "progreso", "destino", "aviso")}
+                        | {"n": len(t["archivos"])} for t in vistos])
+
+    # ---------------------------------------------------------------- base de datos: tamaño y limpieza
+    def huerfanas():
+        """Dentro de la limpieza: fuera las fichas de datos que ya no usa ningún mensaje."""
+        usadas = {clave_datos(x) for f in fuentes() for x in fichas_de(clave(f)) if x["titulo"]}
+        DATOS.quitar_menos(usadas)
+
+    def borrar_fotos_sueltas():
+        quedan = MENSAJES.claves()
+        for p in FOTOS.glob("*.jpg"):
+            c, _, mid = p.stem.rpartition("_")
+            if mid.isdigit() and (c, int(mid)) not in quedan:
+                p.unlink(missing_ok=True)
+
+    @app.get("/api/r/base")
+    def r_base():
+        return jsonify(bd.resumen() | {"limpiando": lect.get("limpiando", False)})
+
+    @app.post("/api/r/base/limpiar")
+    def r_limpiar():
+        """{"mb": 500, "probar": true}: cuánto se borraría (o se borra) para dejar la base en esos MB."""
+        p = request.get_json(force=True) or {}
+        try:
+            mb = float(p["mb"])
+        except (KeyError, TypeError, ValueError):
+            return jsonify({"error": "falta el tamaño en MB"}), 400
+        probar = bool(p.get("probar", True))
+        if not lectura.acquire(timeout=5):
+            return jsonify({"error": "se están leyendo los canales: prueba en un rato"}), 409
+        try:
+            lect["limpiando"] = True
+            r = bd.limpiar(mb, MENSAJES, huerfanas, probar=probar)
+            if not probar:
+                _fichas.clear()
+                borrar_fotos_sueltas()
+        finally:
+            lect["limpiando"] = False
+            lectura.release()
+        return jsonify(r | bd.resumen())
+
+    migrar_json()
+    threading.Thread(target=trabajador, daemon=True, name="recibir-descargas").start()
+    threading.Thread(target=periodico, daemon=True, name="recibir-periodico").start()
+    threading.Thread(target=trabajador_datos, daemon=True, name="recibir-datos").start()
