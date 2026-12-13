@@ -23,7 +23,7 @@
       <select id="filtro">
         <option value="arch">Con archivos</option><option value="">Todas</option>
         <option value="no">Sin descargar</option><option value="si">Descargadas</option>
-        <option value="nuevo">No están en Komga</option>
+        <option value="nuevo" data-bib="No están en la biblioteca">No están en Komga</option>
       </select>
     </div>
     <div class="fila"><span class="mute" id="cuantas"></span><span style="flex:1"></span><button id="ver_vigilante" title="Series que se vigilan: aviso y descarga automática">Vigilante…</button><button id="ver_fuentes">Canales…</button></div>
@@ -90,6 +90,7 @@ async function estado() {
   clearTimeout(tEstado);
   const [t, r] = await Promise.all([api("/api/estado").catch(e => ({telegram: {ok: false, error: e.message}})),
                                     api("/api/r/estado").catch(() => null)]);
+  ponerBiblioteca(t);
   if (r) {
     FUENTES = r.fuentes;
     const sel = $("#fuente"), v = sel.value;
@@ -131,7 +132,7 @@ function pintarLista() {
                               (f === "si" && x.n && x.descargados === x.n) || (f === "nuevo" && x.n && !x.en_komga)).filter(pasaFiltros);
   $("#cuantas").textContent = `${d.length} fichas`;
   $("#lista").innerHTML = d.slice(0, 600).map(x => `<div class="serie${F && F.id === x.id ? " sel" : ""}" data-id="${esc(x.id)}">
-    <span>${x.n && x.descargados === x.n ? '<span class="ok" title="descargada">✓</span> ' : x.descargados ? '<span class="ok">◐</span> ' : ""}${esc(x.titulo_datos || x.titulo || "(sin título)")}${x.en_komga ? ' <span class="etq">Komga</span>' : ""}</span>
+    <span>${x.n && x.descargados === x.n ? '<span class="ok" title="descargada">✓</span> ' : x.descargados ? '<span class="ok">◐</span> ' : ""}${esc(x.titulo_datos || x.titulo || "(sin título)")}${x.en_komga ? ` <span class="etq">${BIB === "Komga" ? "Komga" : "ya está"}</span>` : ""}</span>
     <small>${x.n} · ${esc(x.cuando.slice(0, 10))}</small></div>`).join("") ||
     `<p class="mute">${FUENTES.length ? "Nada." : "Aún no lees ningún canal: pulsa «Canales…»."}</p>`;
   document.querySelectorAll(".serie").forEach(e => e.onclick = () => abrir(e.dataset.id, true));
@@ -166,7 +167,7 @@ function pintar() {
       <div class="chips">${chipsFicha(F.m)}</div>
       ${otros ? `<div class="mute">${otros}</div>` : ""}
       <div class="mute">${esc(F.fuente_nombre)} · ${esc(F.cuando)}${F.enlace ? ` · <a href="${esc(F.enlace)}" target="_blank" rel="noopener">ver en Telegram</a>` : ""}</div>
-      <div class="fila">${F.en_komga ? '<span class="etq ac">ya hay una serie con este título en Komga</span>' : ""}
+      <div class="fila">${F.en_komga ? `<span class="etq ac">ya hay una serie con este título en ${BIB}</span>` : ""}
         ${archivos.length ? `<span class="etq${hechos === archivos.length ? " ok" : ""}">${hechos}/${archivos.length} descargados</span>` : ""}
         <button id="vigilar_esta" title="Avisar o descargar sola cuando lleguen más">👁 Vigilar</button></div></div></div>
     ${fichaDatos()}
@@ -183,7 +184,7 @@ function pintar() {
         <select id="biblioteca" data-f="${esc(F.id)}"><option value="" ${antes ? "" : "selected"} disabled>¿A qué carpeta?</option>${(BIBLIOTECAS || []).map(b => `<option value="${esc(b.id)}" ${b.id === antes ? "selected" : ""}>${esc(NOTA[b.nombre.toLowerCase()] || b.nombre)}</option>`).join("")}</select>
         <span class="mute">/ Telegram /</span>
         <input type="text" id="carpeta" value="${esc(F.carpeta)}" style="flex:1;min-width:160px"></div>
-      <div class="fila"><button class="pri" id="descargar">Descargar</button><span class="mute">Komga escaneará la biblioteca al acabar.</span></div>`
+      <div class="fila"><button class="pri" id="descargar">Descargar</button><span class="mute">${BIB === "Komga" ? "Komga escaneará la biblioteca al acabar." : "Va a la carpeta de la biblioteca, con su portada y su ficha."}</span></div>`
       : '<p class="mute">Esta ficha no tiene archivos (solo el anuncio).</p>'}
     </section>`;
   if ($("#buscar_datos")) $("#buscar_datos").onclick = buscarDatos;

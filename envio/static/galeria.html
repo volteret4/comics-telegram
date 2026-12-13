@@ -72,7 +72,7 @@ label.peq { font-size:13px; color:var(--mute); display:inline-flex; gap:6px; ali
 <div id="barra">
   <input type="search" id="buscar" placeholder="Buscar título o autor…" autocomplete="off">
   <div class="seg" id="origen" title="Qué ver">
-    <button data-v="komga" class="on">En Komga</button><button data-v="telegram">De Telegram</button>
+    <button data-v="komga" class="on" data-bib="En la biblioteca">En Komga</button><button data-v="telegram">De Telegram</button>
   </div>
   <label class="peq">Mostrar <select id="mostrar"></select></label>
   <label class="peq">Orden <select id="orden"></select></label>
@@ -160,9 +160,9 @@ function ordenar(l) {
 function pintar() {
   const q = norma($("#buscar").value).trim().split(/\s+/).filter(Boolean);
   VISTA = ordenar(LISTA.filter(x => q.every(w => x._q.includes(w)) && pasaMostrar(x) && pasaFiltros(x)));
-  $("#resumen").textContent = `${VISTA.length} de ${LISTA.length} ${ORIGEN === "komga" ? "series en Komga" : "fichas de Telegram"}`;
+  $("#resumen").textContent = `${VISTA.length} de ${LISTA.length} ${ORIGEN === "komga" ? "series en " + BIB : "fichas de Telegram"}`;
   $("#rejilla").innerHTML = VISTA.length ? '<div id="mas"></div>'
-    : `<p class="mute">${LISTA.length ? "Nada con esos filtros." : ORIGEN === "komga" ? "Komga no tiene series." : "Aún no llega nada: elige canales en «Recibir»."}</p>`;
+    : `<p class="mute">${LISTA.length ? "Nada con esos filtros." : ORIGEN === "komga" ? (BIB === "Komga" ? "Komga no tiene series." : "No hay series en las carpetas.") : "Aún no llega nada: elige canales en «Recibir»."}</p>`;
   pintadas = 0; mas();
   if ($("#mas")) vigia.observe($("#mas"));
 }
@@ -187,7 +187,7 @@ function carta(x) {
     if (x.n) pins += `<span class="pin sd">${x.n} arch.</span>`;
     if (x.n && x.descargados === x.n) pins += `<span class="pin ii ok">✓ descargada</span>`;
     else if (x.descargados) pins += `<span class="pin ii ok">${x.descargados}/${x.n}</span>`;
-    if (x.en_komga) pins += `<span class="pin id ac" title="Ya hay una serie con este título en Komga">Komga</span>`;
+    if (x.en_komga) pins += `<span class="pin id ac" title="Ya hay una serie con este título en ${BIB}">${BIB === "Komga" ? "Komga" : "ya está"}</span>`;
   }
   if (x.m.tipo) pins += `<span class="pin si">${esc(x.m.tipo)}</span>`;
   return `<div class="carta" tabindex="0" data-o="${x.origen}" data-id="${esc(x.id)}">
@@ -262,7 +262,7 @@ function panelTelegram(f) {
       <h2>${esc(d.titulo || f.titulo || "(sin título)")}</h2>
       ${d.titulo && d.titulo !== f.titulo ? `<div class="mute">${esc(f.titulo)}</div>` : ""}
       <div class="mute">${esc(f.fuente_nombre)} · ${esc(f.cuando)}${archivos.length ? ` · ${archivos.length} archivo${archivos.length === 1 ? "" : "s"}, ${mib(bytes)}` : ""}</div>
-      <div class="chips">${chipsFicha(f.m)}${f.en_komga ? '<span class="etq ac">ya está en Komga</span>' : ""}
+      <div class="chips">${chipsFicha(f.m)}${f.en_komga ? `<span class="etq ac">ya está en ${BIB}</span>` : ""}
         ${archivos.length ? `<span class="etq${hechos === archivos.length ? " ok" : ""}">${hechos}/${archivos.length} descargados</span>` : ""}</div>
       <dl>${fila("Guion", f.m.guion.join(", "))}${fila("Dibujo", f.m.dibujo.join(", "))}
         ${fila("Fecha", f.fecha || [d.anyo_inicio, d.anyo_fin].filter(Boolean).join("–"))}
@@ -280,7 +280,8 @@ function panelTelegram(f) {
 
 // ---------------------------------------------------------------- arranque
 ponerOrigen(ORIGEN);
-api("/api/estado").then(d => { KOMGA = d.komga || ""; MODOS = d.modos || MODOS;
+api("/api/estado").then(d => { KOMGA = d.komga || ""; MODOS = d.modos || MODOS; ponerBiblioteca(d);
+  if (BIB !== "Komga") OPCIONES.telegram.mostrar = OPCIONES.telegram.mostrar.map(([v, t]) => [v, t.replace("en Komga", "en la biblioteca")]);
   if (!MODOS.includes("recibir")) { $("#origen").style.display = "none"; if (ORIGEN !== "komga") { ponerOrigen("komga"); cargar(); } }
 }).catch(() => {});
 cargar().then(() => {

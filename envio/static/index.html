@@ -51,7 +51,7 @@ async function api(ruta, op = {}) {
 
 async function estado() {
   try {
-    const d = await api("/api/estado"); MAX_PIE = d.max_pie; PAUSA = d.pausa; ALBUM = d.album;
+    const d = await api("/api/estado"); ponerBiblioteca(d); MAX_PIE = d.max_pie; PAUSA = d.pausa; ALBUM = d.album;
     const t = d.telegram, e = $("#tg");
     e.className = "tg destino " + (t.ok ? "ok" : "mal");
     e.textContent = t.ok ? `→ ${t.chat} ▾` : `Telegram: ${t.error}`;
@@ -169,8 +169,8 @@ function pintar() {
       <div class="fila"><span id="marca_txt" class="enviado"></span><button id="marca"></button></div></div></div>
     <section><h3>Sinopsis</h3>
       <textarea id="sinopsis" rows="5">${esc(S.sinopsis)}</textarea>
-      <div class="fila"><button id="guardar_sinopsis">Guardar en Komga</button>
-      <span class="mute" id="sinopsis_msg">${S.sinopsis_bloqueada ? "Corregida a mano (bloqueada en Komga)." : "Se usa en el pie de la foto; corrígela aquí si no vale."}</span></div>
+      <div class="fila"><button id="guardar_sinopsis">${BIB === "Komga" ? "Guardar en Komga" : "Guardar en la carpeta"}</button>
+      <span class="mute" id="sinopsis_msg">${S.sinopsis_bloqueada ? (BIB === "Komga" ? "Corregida a mano (bloqueada en Komga)." : "Corregida a mano (guardada en la carpeta).") : "Se usa en el pie de la foto; corrígela aquí si no vale."}</span></div>
     </section>
     <section><h3>Foto de la serie</h3>
       <textarea id="pie" rows="9"></textarea>
@@ -289,7 +289,7 @@ function enviado(libros) {   // fecha del último envío que incluyó todos esto
 async function guardarSinopsis() {
   const m = $("#sinopsis_msg");
   try { await api(`/api/series/${S.id}/sinopsis`, {method: "POST", body: JSON.stringify({texto: $("#sinopsis").value})});
-        m.textContent = "Guardada y bloqueada en Komga."; }
+        m.textContent = BIB === "Komga" ? "Guardada y bloqueada en Komga." : "Guardada en la carpeta (.ficha.json y series.json)."; }
   catch (e) { m.textContent = "Error: " + e.message; }
 }
 

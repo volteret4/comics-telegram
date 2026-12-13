@@ -4,32 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Komga ⇄ Telegram · Tutorial de instalación</title>
-<meta name="description" content="Cómo instalar la web que manda cómics de Komga a Telegram y descarga a Komga los que llegan por canales de Telegram.">
+<meta name="description" content="Instala paso a paso la web que manda tus cómics a Telegram y descarga a tu biblioteca los que llegan por Telegram. Windows, Linux y Mac; con Komga o con carpetas.">
 <style>
 :root {
   --fondo: #f7f6f3; --papel: #ffffff; --tinta: #1f2328; --suave: #5b636e; --linea: #e3e1db;
-  --acento: #c2410c; --acento-suave: #fff1e8; --codigo: #f1efe9; --ok: #15803d; --aviso: #a16207; --aviso-fondo: #fef9e7;
+  --acento: #c2410c; --acento-suave: #fff1e8; --codigo: #f1efe9; --aviso: #a16207; --aviso-fondo: #fef9e7;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --fondo: #15171a; --papel: #1d2024; --tinta: #e8e6e3; --suave: #a2a8b0; --linea: #30343a;
-    --acento: #fb923c; --acento-suave: #2a1d14; --codigo: #262a30; --ok: #4ade80; --aviso: #facc15; --aviso-fondo: #2a2614;
+    --acento: #fb923c; --acento-suave: #2a1d14; --codigo: #262a30; --aviso: #facc15; --aviso-fondo: #2a2614;
   }
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--fondo); color: var(--tinta);
   font: 17px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-header { background: var(--papel); border-bottom: 1px solid var(--linea); }
-.ancho { max-width: 860px; margin: 0 auto; padding: 0 22px; }
-header .ancho { padding-top: 46px; padding-bottom: 34px; }
+.ancho { max-width: 820px; margin: 0 auto; padding: 0 22px; }
+a { color: var(--acento); }
 h1 { font-size: 2.1rem; line-height: 1.2; margin: 0 0 10px; letter-spacing: -0.01em; }
 h1 .flecha { color: var(--acento); }
-.entradilla { color: var(--suave); font-size: 1.1rem; margin: 0; max-width: 62ch; }
-h2 { font-size: 1.45rem; margin: 54px 0 12px; padding-top: 8px; scroll-margin-top: 90px; }
-h3 { font-size: 1.1rem; margin: 30px 0 8px; }
-p, li { max-width: 70ch; }
-a { color: var(--acento); }
+h2 { font-size: 1.6rem; line-height: 1.25; margin: 6px 0 14px; }
+h3 { font-size: 1.08rem; margin: 26px 0 8px; }
+p, li { max-width: 68ch; }
 code { font: 0.88em/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--codigo);
   padding: 1px 5px; border-radius: 4px; }
 pre { background: var(--codigo); border: 1px solid var(--linea); border-radius: 8px; padding: 14px 16px;
@@ -37,302 +33,460 @@ pre { background: var(--codigo); border: 1px solid var(--linea); border-radius: 
 pre code { background: none; padding: 0; font-size: 0.86rem; white-space: pre; }
 pre button.copiar { position: absolute; top: 8px; right: 8px; font: 12px system-ui, sans-serif; padding: 3px 9px;
   border-radius: 5px; border: 1px solid var(--linea); background: var(--papel); color: var(--suave); cursor: pointer; }
-pre button.copiar:hover { color: var(--tinta); }
-
-/* selector de versión, pegado arriba */
-.selector { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--fondo) 88%, transparent);
-  backdrop-filter: blur(8px); border-bottom: 1px solid var(--linea); }
-.selector .ancho { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
-.selector span { color: var(--suave); font-size: 0.92rem; }
-.seg { display: inline-flex; border: 1px solid var(--linea); border-radius: 9px; overflow: hidden; background: var(--papel); }
-.seg button { border: 0; background: none; color: var(--tinta); font: 600 0.92rem system-ui, sans-serif;
-  padding: 8px 14px; cursor: pointer; }
-.seg button + button { border-left: 1px solid var(--linea); }
-.seg button.on { background: var(--acento); color: #fff; }
-
-/* tarjetas de las dos versiones */
-.versiones { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin: 18px 0; }
-.version { background: var(--papel); border: 1px solid var(--linea); border-radius: 12px; padding: 18px 20px; }
-.version h3 { margin: 0 0 6px; }
-.version p { margin: 0; color: var(--suave); font-size: 0.97rem; }
-
-.paso { background: var(--papel); border: 1px solid var(--linea); border-radius: 12px; padding: 4px 22px 10px;
-  margin: 16px 0; }
-.paso > h3 { display: flex; gap: 12px; align-items: baseline; }
-.num { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
-  background: var(--acento-suave); color: var(--acento); font-size: 0.9rem; font-weight: 700; }
+kbd { font: 0.85em ui-monospace, Menlo, Consolas, monospace; border: 1px solid var(--linea); border-bottom-width: 2px;
+  border-radius: 4px; padding: 0 5px; background: var(--papel); }
 .nota { border-left: 4px solid var(--aviso); background: var(--aviso-fondo); padding: 10px 14px;
-  border-radius: 0 8px 8px 0; margin: 14px 0; }
+  border-radius: 0 8px 8px 0; margin: 16px 0; }
 .nota p { margin: 4px 0; }
-.etq { display: inline-block; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em; padding: 1px 8px;
-  border-radius: 99px; background: var(--acento-suave); color: var(--acento); vertical-align: 2px; margin-left: 6px; }
 table { border-collapse: collapse; width: 100%; font-size: 0.93rem; margin: 10px 0 18px; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--linea); vertical-align: top; }
 th { color: var(--suave); font-weight: 600; }
-td code { white-space: nowrap; }
-nav.indice { margin: 22px 0 0; display: flex; gap: 6px 18px; flex-wrap: wrap; font-size: 0.95rem; }
-footer { color: var(--suave); font-size: 0.9rem; padding: 40px 0 60px; border-top: 1px solid var(--linea); margin-top: 60px; }
+.etq { display: inline-block; font-size: 0.75rem; font-weight: 700; padding: 1px 9px; border-radius: 99px;
+  background: var(--acento-suave); color: var(--acento); }
 
-/* lo que no toca a la versión elegida */
-body[data-modo="enviar"] [data-solo="recibir"], body[data-modo="recibir"] [data-solo="enviar"] { display: none; }
+/* portada */
+header.portada { background: var(--papel); border-bottom: 1px solid var(--linea); padding: 44px 0 30px; }
+.entradilla { color: var(--suave); font-size: 1.1rem; margin: 0; max-width: 62ch; }
+.dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 18px 0; }
+.caja { background: var(--papel); border: 1px solid var(--linea); border-radius: 12px; padding: 16px 20px; }
+.caja h3 { margin: 0 0 6px; }
+.caja p { margin: 0; color: var(--suave); font-size: 0.97rem; }
+.eleccion { margin: 26px 0 8px; }
+.eleccion > b { display: block; margin-bottom: 8px; }
+.opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.opciones label { display: block; background: var(--papel); border: 2px solid var(--linea); border-radius: 12px;
+  padding: 12px 14px; cursor: pointer; }
+.opciones label:has(input:checked) { border-color: var(--acento); background: var(--acento-suave); }
+.opciones input { accent-color: var(--acento); margin-right: 6px; }
+.opciones small { display: block; color: var(--suave); margin-top: 3px; line-height: 1.4; }
+.botones-so { display: flex; flex-wrap: wrap; gap: 12px; margin: 26px 0 50px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 10px; cursor: pointer;
+  font: 600 1rem system-ui, sans-serif; padding: 13px 22px; text-decoration: none; }
+.btn.pri { background: var(--acento); color: #fff; }
+.btn.sec { background: var(--papel); color: var(--tinta); border: 1px solid var(--linea); }
+.btn.grande { font-size: 1.08rem; padding: 16px 26px; }
+.btn[disabled] { opacity: 0.4; cursor: default; }
+
+/* pasos */
+.barra-sup { background: var(--papel); border-bottom: 1px solid var(--linea); position: sticky; top: 0; z-index: 5; }
+.barra-sup .ancho { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
+.barra-sup a.inicio { font-weight: 700; text-decoration: none; color: var(--tinta); }
+.barra-sup .eleg { color: var(--suave); font-size: 0.9rem; flex: 1; }
+.progreso { height: 4px; background: var(--linea); }
+.progreso div { height: 100%; background: var(--acento); transition: width .25s; }
+.paso { padding: 30px 0 10px; min-height: 55vh; }
+.num-paso { color: var(--suave); font-size: 0.9rem; font-weight: 600; }
+.nav-pasos { display: flex; justify-content: space-between; gap: 12px; padding: 26px 0 50px; border-top: 1px solid var(--linea); margin-top: 30px; }
+.indice-pasos { margin: 0 0 60px; color: var(--suave); font-size: 0.92rem; }
+.indice-pasos summary { cursor: pointer; }
+.indice-pasos ol { margin: 8px 0; }
+.indice-pasos a { color: var(--suave); }
+.indice-pasos a.aqui { color: var(--acento); font-weight: 700; }
+footer { color: var(--suave); font-size: 0.9rem; padding: 24px 0 50px; border-top: 1px solid var(--linea); }
 </style>
 </head>
-<body data-modo="las-dos">
-
-<header>
-  <div class="ancho">
-    <h1>Komga <span class="flecha">⇄</span> Telegram</h1>
-    <p class="entradilla">Una web pequeña, en tu propio servidor, que manda cómics de tu biblioteca de
-      <a href="https://komga.org" target="_blank" rel="noopener">Komga</a> a un grupo de Telegram y descarga a Komga
-      los que llegan a los canales que sigues. Usa tu cuenta de Telegram, no un bot.</p>
-    <nav class="indice">
-      <a href="#versiones">Las dos versiones</a><a href="#requisitos">Requisitos</a><a href="#instalar">Instalación</a>
-      <a href="#usar">Uso</a><a href="#seguridad">Seguridad</a><a href="#problemas">Problemas</a><a href="#actualizar">Actualizar</a>
-    </nav>
-  </div>
-</header>
-
-<div class="selector">
-  <div class="ancho">
-    <span>Quiero instalar:</span>
-    <div class="seg" id="modo">
-      <button data-v="enviar">Comic → Telegram</button><button data-v="recibir">Telegram → Comic</button><button data-v="las-dos" class="on">Las dos</button>
-    </div>
-  </div>
-</div>
-
-<main class="ancho">
-
-<h2 id="versiones">Las dos versiones</h2>
-<p>Es el mismo programa. Instalas una, la otra o las dos, y lo eliges con una línea del archivo de configuración
-(<code>MODOS</code>). Elige arriba la tuya y el tutorial solo te enseñará los pasos que te tocan.</p>
-<div class="versiones">
-  <div class="version">
-    <h3>Comic → Telegram</h3>
-    <p>Eliges una serie de Komga y la web la manda a un grupo o tema de Telegram: primero una foto con un pie
-      (guion, dibujo, título, año y sinopsis, que puedes corregir) y después los archivos en paquetes de 10.
-      Las series enviadas quedan marcadas.</p>
-  </div>
-  <div class="version">
-    <h3>Telegram → Comic</h3>
-    <p>Lee los canales y grupos de Telegram que elijas, junta cada portada con sus archivos en una ficha y
-      la descarga, con un clic, a una biblioteca de Komga. Con el <strong>vigilante</strong> te avisa cuando llega
-      una serie que sigues y, si quieres, la descarga sola. Opcionalmente busca género, edad y autores de cada obra.</p>
-  </div>
-</div>
-<p>Las dos comparten la pestaña <strong>Galería</strong>: las portadas en rejilla, con buscador y filtros.</p>
-
-<h2 id="requisitos">Requisitos</h2>
-<ul>
-  <li>Un ordenador o servidor Linux que esté siempre encendido, con <strong>Python 3.10</strong> o más nuevo y <code>git</code>.</li>
-  <li><strong>Komga</strong> funcionando (en Docker o no) y una <strong>clave de API</strong> suya: en Komga, menú de tu
-    cuenta › <em>Claves de API</em> › crear.</li>
-  <li>Una <strong>cuenta de Telegram</strong> y su <code>api_id</code> y <code>api_hash</code>: entra en
-    <a href="https://my.telegram.org" target="_blank" rel="noopener">my.telegram.org</a> con tu teléfono ›
-    <em>API development tools</em> › rellena el formulario (nombre y descripción, cualquiera valen).</li>
-  <li data-solo="recibir">Para <strong>Telegram → Comic</strong>: que la carpeta de la biblioteca de Komga esté en el
-    mismo disco que la web, porque las descargas se guardan directamente ahí.</li>
-  <li data-solo="enviar">Para <strong>Comic → Telegram</strong>: lo mejor es instalarla en la misma máquina que Komga
-    para mandar los archivos desde el disco. Si no, los descarga de Komga antes de enviarlos.</li>
-  <li data-solo="recibir">Opcional: una clave gratuita de <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Gemini</a>
-    (y, si quieres, de <a href="https://comicvine.gamespot.com/api/" target="_blank" rel="noopener">ComicVine</a>) para
-    las fichas de datos: género, edad, autores, editorial…</li>
-  <li data-solo="recibir">Opcional: un <strong>bot de Telegram</strong> propio para los avisos del vigilante. Se crea en un
-    minuto hablando con <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a> (<code>/newbot</code>),
-    que te da su token. Sin bot, los avisos llegan a tus «Mensajes guardados», pero esos no suenan.</li>
-</ul>
-<div class="nota">
-  <p><strong>Tu <code>api_hash</code>, tu clave de Komga y la sesión de Telegram son privados.</strong> Van solo en tu
-    archivo <code>.env</code> y en tu servidor. No los pegues en foros, capturas ni repositorios.</p>
-</div>
-
-<h2 id="instalar">Instalación</h2>
-<p>Los comandos dan por hecho que lo instalas en tu carpeta personal, en <code>~/comics-telegram</code>, con tu
-  usuario normal (no root).</p>
-
-<div class="paso">
-  <h3><span class="num">1</span> Descargar el programa</h3>
-<pre><code>cd ~ && git clone https://github.com/volteret4/comics-telegram.git && cd comics-telegram</code></pre>
-</div>
-
-<div class="paso">
-  <h3><span class="num">2</span> Crear su entorno de Python e instalar lo que necesita</h3>
-<pre><code>python3 -m venv .venv && .venv/bin/pip install -r requirements.txt</code></pre>
-  <p>Si <code>cryptg</code> no se instala (le falta un compilador), quítalo de <code>requirements.txt</code> y repite: solo
-    hace más rápidas las subidas y descargas.</p>
-</div>
-
-<div class="paso">
-  <h3><span class="num">3</span> Configurar</h3>
-<pre><code>cp envio/.env.ejemplo envio/.env && chmod 600 envio/.env && nano envio/.env</code></pre>
-  <p>Cada línea del ejemplo está explicada. Lo mínimo:</p>
-  <table>
-    <tr><th>Variable</th><th>Qué poner</th></tr>
-    <tr><td><code>MODOS</code></td><td>
-      <span data-solo="enviar"><code>enviar</code> para Comic → Telegram. </span>
-      <span data-solo="recibir"><code>recibir</code> para Telegram → Comic. </span>
-      <code>enviar,recibir</code> para las dos.</td></tr>
-    <tr><td><code>KOMGA_URL</code></td><td>Dirección de Komga desde esa máquina, p. ej. <code>http://localhost:25600</code>.</td></tr>
-    <tr><td><code>KOMGA_API_KEY</code></td><td>La clave de API de Komga.</td></tr>
-    <tr><td><code>TG_API_ID</code>, <code>TG_API_HASH</code></td><td>Los de my.telegram.org.</td></tr>
-    <tr><td><code>KOMGA_RUTAS</code></td><td>
-      <span data-solo="recibir"><strong>Obligatorio para Telegram → Comic.</strong> </span>
-      <span data-solo="enviar">Opcional para Comic → Telegram (si no, descarga los archivos de Komga). </span>
-      La carpeta de cada biblioteca como la ve Komga, un <code>=</code>, y la misma carpeta en el disco; varias
-      bibliotecas, separadas por <code>;</code>.</td></tr>
-  </table>
-  <p>Cómo saber qué poner en <code>KOMGA_RUTAS</code>: en Komga, edita la biblioteca y mira su carpeta raíz.</p>
-  <ul>
-    <li>Komga en Docker con <code>-v /srv/comics:/data</code> y biblioteca en <code>/data</code>:
-      <code>KOMGA_RUTAS=/data=/srv/comics</code></li>
-    <li>Dos bibliotecas, <code>/data</code> y <code>/manga</code>:
-      <code>KOMGA_RUTAS=/data=/srv/comics;/manga=/srv/manga</code></li>
-    <li>Komga sin Docker: las dos mitades son iguales, <code>KOMGA_RUTAS=/srv/comics=/srv/comics</code></li>
-  </ul>
-  <p data-solo="recibir">El usuario que ejecuta la web tiene que poder escribir en esas carpetas.</p>
-</div>
-
-<div class="paso">
-  <h3><span class="num">4</span> Iniciar sesión en Telegram (una sola vez)</h3>
-<pre><code>.venv/bin/python envio/tg_login.py</code></pre>
-  <p>Te pide el teléfono (con prefijo, p. ej. <code>+34…</code>), el código que te llega a Telegram y, si la tienes, la
-    contraseña de verificación en dos pasos. Al acabar lista tus grupos y canales con su número.</p>
-  <p data-solo="enviar">Para Comic → Telegram puedes copiar el número del grupo en <code>TG_CHAT</code> (y el del tema en
-    <code>TG_TEMA</code>), o dejarlos vacíos y elegir el destino luego en la web, que es más cómodo.</p>
-  <div class="nota">
-    <p>La sesión se guarda en <code>~/.local/state/comics_envio/telegram.session</code>. Es como tener tu cuenta abierta:
-      no la copies a otro sitio. Si la pierdes o la quieres anular, ciérrala en Telegram › Ajustes › Dispositivos.</p>
-  </div>
-</div>
-
-<div class="paso">
-  <h3><span class="num">5</span> Probarla</h3>
-<pre><code>.venv/bin/python envio/app.py</code></pre>
-  <p>Abre <a href="http://localhost:8796">http://localhost:8796</a> en un navegador de esa máquina. Si está en un
-    servidor sin pantalla, mira <a href="#seguridad">cómo abrirla desde otro ordenador</a>. Para pararla:
-    <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
-</div>
-
-<div class="paso">
-  <h3><span class="num">6</span> Dejarla siempre encendida</h3>
-  <p>Con un servicio de systemd de tu usuario, que arranca sola con el ordenador y se reinicia si falla:</p>
-<pre><code>mkdir -p ~/.config/systemd/user && cp envio/comics-envio.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now comics-envio</code></pre>
-  <p>Para que siga funcionando aunque no tengas la sesión abierta en ese ordenador:</p>
-<pre><code>sudo loginctl enable-linger "$USER"</code></pre>
-  <p>Si no la instalaste en <code>~/comics-telegram</code>, cambia las rutas en
-    <code>~/.config/systemd/user/comics-envio.service</code> antes del <code>daemon-reload</code>. Para ver qué hace:
-    <code>journalctl --user -u comics-envio -f</code>.</p>
-</div>
-
-<h2 id="usar">Uso</h2>
-
-<section data-solo="enviar">
-<h3>Comic → Telegram <span class="etq">pestaña Enviar</span></h3>
-<ol>
-  <li>Arriba a la derecha está el destino. Púlsalo para elegir el grupo, canal o tema al que se manda (salen los que
-    has usado y, debajo, todos tus chats).</li>
-  <li>Busca una serie y ábrela. Revisa el pie: guion, dibujo, título, año y sinopsis salen de Komga y puedes
-    corregirlos. La sinopsis corregida se puede guardar en Komga.</li>
-  <li>Desmarca los archivos que no quieras mandar (duplicados, por ejemplo); la selección se recuerda.</li>
-  <li>Pulsa <em>Enviar</em>. Manda una foto con el pie y después los archivos en paquetes de 10, con una pausa entre
-    paquetes (<code>ENVIO_PAUSA</code>). Si los archivos llevan «Volumen N» en el nombre, cada volumen va con su propia
-    foto.</li>
-  <li>La serie queda marcada como enviada. También puedes marcarla o desmarcarla a mano, y filtrar la lista por
-    enviadas o pendientes.</li>
-</ol>
-</section>
-
-<section data-solo="recibir">
-<h3>Telegram → Comic <span class="etq">pestaña Recibir</span></h3>
-<ol>
-  <li>Pulsa <em>Canales…</em> y marca los canales, grupos o temas que quieres leer. La primera vez lee los últimos
-    <code>RECIBIR_INICIO</code> mensajes (2000) de cada uno; luego, los nuevos cada <code>RECIBIR_CADA</code> minutos o al
-    pulsar ↻.</li>
-  <li>Cada portada con su pie y los archivos que vienen detrás forman una ficha. Ábrela para ver título, autores,
-    fecha y sinopsis.</li>
-  <li>Elige la biblioteca de Komga y pulsa <em>Descargar</em>. Los archivos van a
-    <code>&lt;biblioteca&gt;/Telegram/&lt;serie&gt;/</code> y se pide a Komga que la escanee; los datos de la ficha
-    (autores, fecha, sinopsis, géneros) se pasan a Komga en cuanto aparece la serie.</li>
-  <li>Si pusiste <code>GEMINI_API_KEY</code>, la web busca poco a poco fichas de datos (AniList, ComicVine, Wikipedia,
-    ordenadas por Gemini), que dan los filtros de género, edad y tipo.</li>
-  <li>La base de datos crece con los mensajes leídos: en <em>Canales… › Base de datos</em> la puedes dejar en los MB
-    que quieras. Borra los mensajes más antiguos, nunca lo descargado.</li>
-</ol>
-
-<h3>Vigilante <span class="etq">Recibir › Vigilante…</span></h3>
-<p>Para las series que sigues: cuando llegan archivos nuevos de una de ellas, te avisa y, si quieres, las descarga solas.</p>
-<ol>
-  <li>Si quieres avisos que suenen, pon el token de tu bot en <code>VIGILANTE_BOT_TOKEN</code> (en <code>envio/.env</code>),
-    reinicia la web, <strong>abre tu bot en Telegram y pulsa «Iniciar»</strong> (un bot no puede escribirte antes de eso).</li>
-  <li>En <em>Recibir</em>, pulsa <em>Vigilante…</em> (o <em>👁 Vigilar</em> dentro de una ficha) y escribe el título o una parte.
-    Casa cuando todas sus palabras están en el título o en el nombre de algún archivo, sin importar mayúsculas ni
-    acentos. Debajo ves con qué de lo ya leído casaría.</li>
-  <li>Elige <em>Solo avisar</em> o <em>Avisar y descargar</em>. Para descargar, di a qué biblioteca y, si quieres, a qué
-    carpeta. Todos los números de la serie irán siempre a esa misma carpeta, y así Komga los junta en una sola serie.</li>
-  <li>Pulsa <em>Probar aviso</em> para comprobar que te llegan. Cada cambio se guarda al momento.</li>
-</ol>
-<p>Solo cuenta lo que llega después de dar de alta la serie, y nunca la primera lectura de un canal recién añadido (que es
-  historial). Se comprueba en cada lectura: cada <code>RECIBIR_CADA</code> minutos o al pulsar ↻.</p>
-</section>
-
-<h2 id="seguridad">Seguridad y acceso desde otros dispositivos</h2>
-<p>La web puede mandar mensajes con tu cuenta de Telegram: no la dejes abierta a cualquiera.</p>
-<ul>
-  <li><strong>Lo más seguro</strong>: <code>ENVIO_HOST=127.0.0.1</code> (como viene) y entrar a través de algo que ya pida
-    login, por ejemplo un proxy inverso (nginx, Caddy…) con autenticación, o una VPN entre tus dispositivos como
-    <a href="https://tailscale.com" target="_blank" rel="noopener">Tailscale</a> o WireGuard.</li>
-  <li><strong>Lo más sencillo, solo en tu red de casa</strong>: <code>ENVIO_HOST=0.0.0.0</code> con
-    <code>ENVIO_USUARIO</code> y <code>ENVIO_CLAVE</code>. Sin usuario y clave, la web no arranca si escucha hacia fuera.</li>
-  <li>No abras el puerto en el router para entrar desde internet sin un proxy con HTTPS delante.</li>
-</ul>
-
-<h2 id="problemas">Problemas frecuentes</h2>
-<table>
-  <tr><th>Mensaje o síntoma</th><th>Solución</th></tr>
-  <tr><td>«faltan TG_API_ID y TG_API_HASH»</td><td>Rellénalos en <code>envio/.env</code> y reinicia la web.</td></tr>
-  <tr><td>«la sesión no está iniciada»</td><td>Para la web (<code>systemctl --user stop comics-envio</code>), ejecuta
-    <code>tg_login.py</code> y vuelve a arrancarla. No pueden usar la sesión dos programas a la vez.</td></tr>
-  <tr data-solo="enviar"><td>«falta elegir a qué grupo se envía»</td><td>Pulsa el destino, arriba a la derecha de
-    <em>Enviar</em>, y elige un chat.</td></tr>
-  <tr><td>Error 401 de Komga</td><td>La clave de API no es válida: crea otra en Komga y cámbiala en el <code>.env</code>.</td></tr>
-  <tr data-solo="recibir"><td>No sale ninguna biblioteca para descargar</td><td>Falta <code>KOMGA_RUTAS</code>, o su parte
-    izquierda no coincide exactamente con la carpeta raíz de la biblioteca en Komga, o la parte derecha no existe en el
-    disco.</td></tr>
-  <tr data-solo="recibir"><td>Descarga pero Komga no la enseña</td><td>Comprueba que el usuario de la web puede escribir
-    en la carpeta y que Komga ve la misma carpeta (los volúmenes de Docker).</td></tr>
-  <tr data-solo="recibir"><td>«bot: … (abre el bot en Telegram y pulsa Iniciar)»</td><td>Busca tu bot en Telegram, ábrelo y pulsa
-    <em>Iniciar</em>; después, <em>Probar aviso</em>. Si avisa a un grupo (<code>VIGILANTE_CHAT</code>), el bot tiene que estar dentro.</td></tr>
-  <tr data-solo="enviar"><td>Telegram corta los envíos («FloodWait»)</td><td>Sube <code>ENVIO_PAUSA</code>; Telegram limita
-    cuánto puede subir una cuenta seguida.</td></tr>
-  <tr><td>Cualquier otra cosa</td><td><code>journalctl --user -u comics-envio -n 100</code> enseña el error completo.</td></tr>
-</table>
-
-<h2 id="actualizar">Actualizar</h2>
-<pre><code>cd ~/comics-telegram && git pull && .venv/bin/pip install -r requirements.txt && systemctl --user restart comics-envio</code></pre>
-<p>Tu configuración, la sesión de Telegram y la base de datos (<code>~/.local/state/comics_envio/</code>) no se tocan.</p>
-
-</main>
-
-<footer>
-  <div class="ancho">Código y avisos de errores en <a href="https://github.com/volteret4/comics-telegram">github.com/volteret4/comics-telegram</a>.</div>
-</footer>
+<body>
+<div id="app"></div>
+<noscript><div class="ancho"><p>Este tutorial necesita JavaScript. El código está en
+  <a href="https://github.com/volteret4/comics-telegram">github.com/volteret4/comics-telegram</a>.</p></div></noscript>
 
 <script>
-const ponerModo = m => {
-  document.body.dataset.modo = m;
-  for (const b of document.querySelectorAll("#modo button")) b.classList.toggle("on", b.dataset.v === m);
-  history.replaceState(null, "", m === "las-dos" ? location.pathname + location.hash : "?v=" + m + location.hash);
+const REPO = "https://github.com/volteret4/comics-telegram";
+const ZIP = REPO + "/archive/refs/heads/main.zip";
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const cod = t => `<pre><code>${esc(t)}</code></pre>`;
+const NOMBRES = {
+  so: {windows: "Windows", unix: "Linux o Mac"},
+  bib: {komga: "con Komga", carpetas: "con carpetas"},
+  ver: {enviar: "Comic → Telegram", recibir: "Telegram → Comic", ambas: "las dos versiones"},
 };
-document.querySelector("#modo").onclick = e => { const b = e.target.closest("button"); if (b) ponerModo(b.dataset.v); };
-const pedido = new URLSearchParams(location.search).get("v");
-if (["enviar", "recibir"].includes(pedido)) ponerModo(pedido);
-for (const pre of document.querySelectorAll("pre")) {
-  const b = document.createElement("button");
-  b.className = "copiar"; b.textContent = "Copiar";
-  b.onclick = () => navigator.clipboard.writeText(pre.querySelector("code").innerText)
-    .then(() => { b.textContent = "Copiado"; setTimeout(() => b.textContent = "Copiar", 1500); });
-  pre.append(b);
+
+// ------------------------------------------------------------------ portada
+function portada() {
+  const g = JSON.parse(localStorage.getItem("eleccion") || "{}");
+  document.title = "Komga ⇄ Telegram · Tutorial de instalación";
+  $("#app").innerHTML = `
+  <header class="portada"><div class="ancho">
+    <h1>Komga <span class="flecha">⇄</span> Telegram</h1>
+    <p class="entradilla">Una web pequeña que funciona en tu propio ordenador y une tu biblioteca de cómics con
+      Telegram, usando tu cuenta (no un bot). Sirve con <a href="https://komga.org" target="_blank" rel="noopener">Komga</a>
+      o con tus carpetas de cómics de siempre.</p>
+  </div></header>
+  <main class="ancho">
+    <h2 style="margin-top:34px">Para qué sirve</h2>
+    <div class="dos">
+      <div class="caja"><h3>Comic → Telegram</h3>
+        <p>Eliges una serie de tu biblioteca y la manda a un grupo, canal o tema de Telegram: una foto con un pie
+          (guion, dibujo, título, año y sinopsis, que puedes corregir) y luego los archivos, de 10 en 10. Marca lo ya enviado.</p></div>
+      <div class="caja"><h3>Telegram → Comic</h3>
+        <p>Lee los canales y grupos que elijas, junta cada portada con sus archivos y los descarga con un clic a tu
+          biblioteca, con autores y sinopsis. Su <b>vigilante</b> te avisa de las series que sigues y, si quieres, las descarga solas.</p></div>
+    </div>
+    <p>Las dos tienen una <b>galería</b> con las portadas, buscador y filtros.</p>
+
+    <h2 style="margin-top:34px">Requisitos</h2>
+    <ul>
+      <li>Un ordenador con <b>Windows, Linux o Mac</b>. No hace falta que esté siempre encendido: la web funciona
+        mientras la tienes abierta, y al arrancarla lee lo que llegó a Telegram mientras estaba apagada.</li>
+      <li><b>Python 3.10</b> o más nuevo (el tutorial explica cómo instalarlo). Es gratis.</li>
+      <li>Una <b>cuenta de Telegram</b>.</li>
+      <li>Tus cómics: en <b>Komga</b> o simplemente en <b>carpetas</b>, una por serie.</li>
+      <li>Unos 20 minutos la primera vez.</li>
+    </ul>
+
+    <div class="eleccion"><b>¿Dónde tienes tus cómics?</b>
+      <div class="opciones">
+        <label><input type="radio" name="bib" value="carpetas" ${g.bib !== "komga" ? "checked" : ""}>En carpetas
+          <small>Una carpeta por serie con sus .cbz, .cbr o .pdf. No hace falta nada más.</small></label>
+        <label><input type="radio" name="bib" value="komga" ${g.bib === "komga" ? "checked" : ""}>En Komga
+          <small>Ya tienes un servidor Komga con tu biblioteca.</small></label>
+      </div></div>
+    <div class="eleccion"><b>¿Qué quieres instalar?</b>
+      <div class="opciones">
+        <label><input type="radio" name="ver" value="enviar" ${g.ver === "enviar" ? "checked" : ""}>Comic → Telegram
+          <small>Mandar tus cómics a Telegram.</small></label>
+        <label><input type="radio" name="ver" value="recibir" ${g.ver === "recibir" ? "checked" : ""}>Telegram → Comic
+          <small>Traer a tu biblioteca lo que llega a Telegram.</small></label>
+        <label><input type="radio" name="ver" value="ambas" ${!g.ver || g.ver === "ambas" ? "checked" : ""}>Las dos
+          <small>Se instalan juntas; luego usas lo que quieras.</small></label>
+      </div></div>
+    <div class="botones-so">
+      <button class="btn pri grande" data-so="windows">Instalar en Windows</button>
+      <button class="btn pri grande" data-so="unix">Instalar en Linux o Mac</button>
+    </div>
+  </main>
+  <footer><div class="ancho">Código: <a href="${REPO}">${REPO.replace("https://", "")}</a></div></footer>`;
+  document.querySelectorAll("[data-so]").forEach(b => b.onclick = () => {
+    const bib = document.querySelector("input[name=bib]:checked").value, ver = document.querySelector("input[name=ver]:checked").value;
+    localStorage.setItem("eleccion", JSON.stringify({bib, ver}));
+    location.hash = `#/${b.dataset.so}/${bib}/${ver}/1`;
+  });
 }
+
+// ------------------------------------------------------------------ pasos
+// Cada paso: {t: título, si: (c) => bool, h: (c) => html}. c = {so, bib, ver, win, env, rec, komga}
+const PASOS = [
+{t: "Descargar el programa", h: c => c.win ? `
+  <ol>
+    <li>Pulsa este enlace: <a href="${ZIP}">descargar el programa (ZIP)</a>.</li>
+    <li>Abre la carpeta <b>Descargas</b>, pulsa con el botón derecho en <code>comics-telegram-main.zip</code> y elige
+      <b>Extraer todo…</b>. Como destino, por ejemplo, tus <b>Documentos</b>.</li>
+    <li>Queda una carpeta <code>comics-telegram-main</code>. Puedes renombrarla a <code>comics-telegram</code>. Esa es
+      <b>la carpeta del programa</b>: todos los pasos siguientes se hacen dentro de ella.</li>
+  </ol>
+  <div class="nota"><p>No la pongas dentro de OneDrive si puedes evitarlo: a veces bloquea archivos mientras se usan.</p></div>` : `
+  <p>Abre una <b>terminal</b> (en Mac: <em>Aplicaciones › Utilidades › Terminal</em>) y copia esto:</p>
+  ${cod("cd ~ && git clone https://github.com/volteret4/comics-telegram.git && cd comics-telegram")}
+  <p>Si te dice que no conoce <code>git</code>: en Mac acepta la instalación que te ofrece; en Linux, instálalo
+    (<code>sudo apt install git</code> en Ubuntu o Debian). O, sin git, <a href="${ZIP}">descarga el ZIP</a>, descomprímelo
+    en tu carpeta personal y renombra la carpeta a <code>comics-telegram</code>.</p>
+  <p>La carpeta <code>~/comics-telegram</code> es <b>la carpeta del programa</b>.</p>`},
+
+{t: "Instalar Python", h: c => c.win ? `
+  <ol>
+    <li>Entra en <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">python.org/downloads</a> y
+      pulsa el botón amarillo <b>Download Python</b>.</li>
+    <li>Abre el instalador y, <b>antes de pulsar «Install Now»</b>, marca abajo la casilla
+      <b>«Add python.exe to PATH»</b>.</li>
+    <li>Termina la instalación.</li>
+  </ol>
+  <p>Si ya tenías Python 3.10 o más nuevo, sáltate este paso.</p>` : `
+  <p>Mira si ya lo tienes (tiene que decir 3.10 o más):</p>
+  ${cod("python3 --version")}
+  <h3>Si no lo tienes, o es más viejo</h3>
+  <table>
+    <tr><th>Sistema</th><th>Cómo</th></tr>
+    <tr><td>Ubuntu, Debian, Mint</td><td><code>sudo apt install python3 python3-venv</code></td></tr>
+    <tr><td>Fedora</td><td><code>sudo dnf install python3</code></td></tr>
+    <tr><td>Arch, Manjaro</td><td><code>sudo pacman -S python</code></td></tr>
+    <tr><td>Mac</td><td>El instalador de <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">python.org</a>,
+      o con <a href="https://brew.sh" target="_blank" rel="noopener">Homebrew</a>: <code>brew install python</code></td></tr>
+  </table>
+  <p>En Ubuntu y Debian instala también <code>python3-venv</code> aunque ya tengas Python: sin él no se puede crear el entorno.</p>`},
+
+{t: "Programas para las portadas", si: c => !c.komga, h: c => `
+  <p>Para enseñar las portadas y mandar la primera página como foto, la web abre tus cómics. Los <b>.cbz</b> y
+    <b>.epub</b> los abre ella sola; para los demás necesita ayuda:</p>
+  <table><tr><th>Archivos</th><th>Necesita</th></tr>
+    <tr><td>.cbr, .cb7, .rar, .7z</td><td>7-Zip (o unrar)</td></tr>
+    <tr><td>.pdf</td><td>Poppler (pdftoppm)</td></tr></table>
+  ${c.win ? `
+  <p>Instala <a href="https://www.7-zip.org/" target="_blank" rel="noopener">7-Zip</a> (la versión de 64 bits) como
+    cualquier programa: la web lo encuentra sola.</p>
+  <p>Las portadas de los <b>PDF</b> en Windows necesitan Poppler, que es más lioso de instalar. Si no lo pones, todo
+    funciona igual, solo que esos cómics salen sin portada (puedes poner un <code>cover.jpg</code> en su carpeta).</p>` : `
+  <table><tr><th>Sistema</th><th>Cómo</th></tr>
+    <tr><td>Ubuntu, Debian, Mint</td><td><code>sudo apt install 7zip unrar poppler-utils</code> <small>(en versiones antiguas, <code>p7zip-full</code> en vez de <code>7zip</code>)</small></td></tr>
+    <tr><td>Fedora</td><td><code>sudo dnf install p7zip p7zip-plugins poppler-utils</code></td></tr>
+    <tr><td>Arch, Manjaro</td><td><code>sudo pacman -S 7zip unrar poppler</code></td></tr>
+    <tr><td>Mac</td><td><code>brew install sevenzip poppler</code></td></tr></table>`}
+  <p>Es opcional: si te falta alguno, la web funciona y solo faltan esas portadas.</p>`},
+
+{t: "Instalar el programa", h: c => c.win ? `
+  <p>En la carpeta del programa, haz <b>doble clic en <code>instalar.bat</code></b>.</p>
+  <p>Se abre una ventana negra que prepara todo (tarda uno o dos minutos la primera vez). Al acabar abre el archivo de
+    configuración en el Bloc de notas: <b>déjalo abierto</b>, lo rellenarás dentro de un par de pasos.</p>
+  <div class="nota"><p>Si Windows dice «Windows protegió su PC», pulsa <b>Más información › Ejecutar de todas formas</b>.
+    Es un aviso que sale con cualquier archivo descargado de internet.</p>
+    <p>Si dice que falta Python, vuelve al paso anterior y asegúrate de marcar «Add python.exe to PATH».</p></div>` : `
+  <p>En la terminal, dentro de la carpeta del programa:</p>
+  ${cod("cd ~/comics-telegram && ./instalar.sh")}
+  <p>Prepara un entorno de Python solo para el programa (la carpeta <code>.venv</code>), instala lo que necesita y crea el
+    archivo de configuración <code>envio/.env</code>. Tarda uno o dos minutos.</p>
+  <p>Si dice «Permiso denegado»: <code>chmod +x *.sh *.command</code> y repite.</p>`},
+
+{t: "Ordenar tus carpetas", si: c => !c.komga, h: c => {
+  const raiz = c.win ? "D:\\Comics" : "~/Comics", s = c.win ? "\\" : "/";
+  return `
+  <p>Cada carpeta que le digas es una <b>biblioteca</b>. Dentro, cada carpeta con cómics es una <b>serie</b>; da igual lo
+    profunda que esté:</p>
+  ${cod(`${raiz}${s}
+  Blacksad${s}
+    Blacksad 01.cbz
+    Blacksad 02.cbz
+    cover.jpg            ← portada de la serie (opcional)
+  Marvel${s}Daredevil${s}
+    Daredevil 001.cbr
+  Maus.pdf               ← suelto en la raíz: un tomo único`)}
+  <ul>
+    <li>Los archivos se ordenan por su nombre, entendiendo los números («2» antes que «10»).</li>
+    <li>Si los nombres llevan «Volumen 1», «Vol. 2»…, al mandarlos se agrupan por volumen.</li>
+    <li>La sinopsis y los autores salen de <code>series.json</code> o del <code>ComicInfo.xml</code> de los .cbz si los hay;
+      si no, puedes escribirlos en la web y se guardan en la carpeta (<code>.ficha.json</code>).</li>
+    ${c.rec ? `<li>Lo que descargues de Telegram irá a <code>${raiz}${s}Telegram${s}&lt;serie&gt;</code>, con su portada y su ficha.</li>` : ""}
+  </ul>
+  <p>Puedes tener varias bibliotecas (por ejemplo, Cómics y Manga): las pondrás en la configuración.</p>`}},
+
+{t: "Conectar con Komga", si: c => c.komga, h: c => `
+  <h3>La clave de API</h3>
+  <p>En Komga, abre el menú de tu cuenta › <b>Claves de API</b> (API keys) › crear una. Cópiala: la necesitas en la
+    configuración y Komga no te la vuelve a enseñar.</p>
+  <h3>La dirección de Komga</h3>
+  <p>La que usas en el navegador, por ejemplo <code>http://localhost:25600</code> si Komga está en este mismo ordenador o
+    <code>http://192.168.1.50:25600</code> si está en otro.</p>
+  <h3>Las carpetas de Komga en este ordenador</h3>
+  ${c.rec ? `<p><b>Para Telegram → Comic es imprescindible</b> que las carpetas de las bibliotecas de Komga estén en este
+    ordenador (o en una carpeta compartida que veas aquí), porque las descargas se guardan directamente en ellas.</p>` :
+    `<p>Es opcional: si las carpetas de Komga están en este ordenador, los archivos se mandan desde el disco; si no, la web
+    los descarga de Komga antes de mandarlos.</p>`}
+  <p>Para cada biblioteca, mira en Komga su <b>carpeta raíz</b> (editar biblioteca) y busca esa misma carpeta en este
+    ordenador. Lo escribirás así: <code>carpeta en Komga=carpeta aquí</code>, varias separadas por <code>;</code>.</p>
+  <table><tr><th>Caso</th><th>Se escribe</th></tr>
+    <tr><td>Komga en Docker con <code>-v ${c.win ? "D:\\Comics" : "/srv/comics"}:/data</code></td><td><code>/data=${c.win ? "D:\\Comics" : "/srv/comics"}</code></td></tr>
+    <tr><td>Komga instalado sin Docker en este ordenador</td><td><code>${c.win ? "D:\\Comics=D:\\Comics" : "/srv/comics=/srv/comics"}</code></td></tr>
+    <tr><td>Dos bibliotecas</td><td><code>/data=${c.win ? "D:\\Comics" : "/srv/comics"};/manga=${c.win ? "D:\\Manga" : "/srv/manga"}</code></td></tr></table>`},
+
+{t: "Datos de Telegram para programas", h: c => `
+  <p>Para usar tu cuenta desde un programa, Telegram te da dos códigos, <b>api_id</b> y <b>api_hash</b>. Es gratis y se
+    hace una sola vez:</p>
+  <ol>
+    <li>Entra en <a href="https://my.telegram.org" target="_blank" rel="noopener">my.telegram.org</a> con tu número
+      (con prefijo, por ejemplo <code>+34…</code>). El código te llega a la app de Telegram, no por SMS.</li>
+    <li>Pulsa <b>API development tools</b>.</li>
+    <li>Rellena el formulario: <em>App title</em> y <em>Short name</em> pueden ser cualquier cosa (por ejemplo
+      «Mis comics» y «miscomics»). La plataforma, <em>Desktop</em>. Lo demás puede quedar vacío.</li>
+    <li>Apunta <b>App api_id</b> (un número) y <b>App api_hash</b> (letras y números).</li>
+  </ol>
+  <div class="nota"><p>El <b>api_hash</b> es privado, como una contraseña: no lo compartas ni lo pegues en foros o capturas.</p></div>`},
+
+{t: "Configurar", h: c => {
+  const filas = [
+    ["MODOS", c.ver === "ambas" ? "enviar,recibir" : c.ver, "Qué partes de la web usas."],
+    ...(c.komga ? [
+      ["CARPETAS", "(vacío)", "Déjalo vacío: usas Komga."],
+      ["KOMGA_URL", "http://localhost:25600", "La dirección de Komga."],
+      ["KOMGA_API_KEY", "tu clave", "La clave de API de Komga."],
+      ["KOMGA_RUTAS", c.win ? "/data=D:\\Comics" : "/data=/srv/comics", c.rec ? "Imprescindible para Telegram → Comic." : "Opcional."],
+    ] : [
+      ["CARPETAS", c.win ? "Comics=D:\\Comics" : "Comics=/home/tú/Comics", "Tus bibliotecas: nombre=carpeta, varias separadas por ;"],
+    ]),
+    ["TG_API_ID", "123456", "El api_id de my.telegram.org."],
+    ["TG_API_HASH", "abcdef…", "El api_hash."],
+  ];
+  return `
+  <p>${c.win ? "En el Bloc de notas que abrió el instalador (si lo cerraste: en la carpeta del programa, <code>envio</code> › <code>.env</code>, botón derecho › Abrir con › Bloc de notas)" :
+    "Abre <code>envio/.env</code> con tu editor de textos (en la terminal: <code>nano ~/comics-telegram/envio/.env</code>; en Mac también <code>open -e ~/comics-telegram/envio/.env</code>)"},
+    rellena estas líneas después del <code>=</code>, sin comillas ni espacios alrededor:</p>
+  <table><tr><th>Línea</th><th>Ejemplo</th><th></th></tr>
+    ${filas.map(([k, v, d]) => `<tr><td><code>${k}</code></td><td><code>${esc(v)}</code></td><td>${d}</td></tr>`).join("")}</table>
+  ${c.rec ? `<h3>Opcional para Telegram → Comic</h3>
+  <ul>
+    <li><code>GEMINI_API_KEY</code>: una clave gratuita de <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>
+      para buscar solas las fichas de cada obra (género, edad, autores, editorial…). Sin ella todo funciona, sin esas fichas.</li>
+    <li><code>VIGILANTE_BOT_TOKEN</code>: lo verás en el paso del vigilante.</li>
+  </ul>` : ""}
+  <p>El resto de líneas puede quedarse como está. Guarda el archivo${c.win ? " (<kbd>Ctrl</kbd>+<kbd>G</kbd> o <kbd>Ctrl</kbd>+<kbd>S</kbd>)" : ""}.</p>
+  <div class="nota"><p>Este archivo guarda tus claves: no lo mandes a nadie ni lo subas a ningún sitio.</p></div>`}},
+
+{t: "Iniciar sesión en Telegram", h: c => `
+  <p>Una sola vez, para que el programa pueda usar tu cuenta:</p>
+  ${c.win ? `<p>Doble clic en <b><code>sesion_telegram.bat</code></b>.</p>` :
+    `${cod("cd ~/comics-telegram && ./sesion_telegram.sh")}<p>En Mac también vale doble clic en <code>sesion_telegram.command</code>.</p>`}
+  <ol>
+    <li>Escribe tu teléfono con prefijo (<code>+34…</code>) y pulsa <kbd>Intro</kbd>.</li>
+    <li>Escribe el código que te llega a la app de Telegram.</li>
+    <li>Si tienes verificación en dos pasos, tu contraseña (no se ve mientras escribes: es normal).</li>
+  </ol>
+  <p>Al terminar lista tus grupos y canales${c.env ? ". No hace falta que apuntes nada: el destino de los envíos se elige luego en la web" : ""}.</p>
+  <div class="nota"><p>La sesión queda guardada en tu ordenador${c.win ? " (<code>C:\\Users\\tú\\.local\\state\\comics_envio</code>)" : " (<code>~/.local/state/comics_envio</code>)"}. Es como tener
+    tu cuenta abierta: no la copies a otro sitio. Puedes cerrarla cuando quieras en Telegram › Ajustes › Dispositivos.</p></div>`},
+
+{t: "Arrancar la web", h: c => `
+  ${c.win ? `<p>Doble clic en <b><code>iniciar.bat</code></b>.</p>` :
+    `${cod("cd ~/comics-telegram && ./iniciar.sh")}<p>En Mac, doble clic en <code>iniciar.command</code> (la primera vez: botón derecho › Abrir, si dice que es de un desarrollador no identificado).</p>`}
+  <p>Se abre una ventana con mensajes y, a los pocos segundos, la web en tu navegador:
+    <a href="http://localhost:8796">http://localhost:8796</a>. Para pararla, cierra esa ventana${c.win ? "" : " o pulsa <kbd>Ctrl</kbd>+<kbd>C</kbd>"}.</p>
+  <h3>¿Tiene que estar siempre encendida?</h3>
+  <ul>
+    ${c.env ? `<li><b>Comic → Telegram</b>: no. Arráncala cuando quieras mandar algo. Si la cierras a mitad de un envío,
+      ese envío se corta (lo que ya salió, salió).</li>` : ""}
+    ${c.rec ? `<li><b>Telegram → Comic</b>: no. Al arrancar, en un minuto lee todo lo que llegó a tus canales desde la
+      última vez (y el vigilante hace su trabajo con eso). Mientras está abierta, vuelve a leer cada hora, o cuando pulses ↻.
+      Las descargas, eso sí, necesitan que siga abierta hasta que acaben.</li>` : ""}
+  </ul>
+  ${c.win ? "" : `<p>Si lo tienes en un servidor siempre encendido, mira el paso «Que arranque sola».</p>`}`},
+
+{t: "Mandar cómics a Telegram", si: c => c.env, h: c => `
+  <p>En la pestaña <b>Enviar</b>:</p>
+  <ol>
+    <li>Arriba a la derecha pone el destino. La primera vez, púlsalo y elige el grupo, canal o tema al que mandar (salen
+      los que usaste y, debajo, todos tus chats). Lo puedes cambiar cuando quieras.</li>
+    <li>Busca una serie y ábrela. Revisa el pie: guion, dibujo, título, año y sinopsis. Lo que corrijas de la sinopsis se
+      puede guardar ${c.komga ? "en Komga" : "en la carpeta de la serie"}.</li>
+    <li>Desmarca los archivos que no quieras mandar (duplicados, por ejemplo). La selección se recuerda.</li>
+    <li>Pulsa <b>Enviar</b>: manda una foto con el pie y después los archivos de 10 en 10, con una pausa entre paquetes
+      para que Telegram no corte (<code>ENVIO_PAUSA</code>, 20 segundos).</li>
+    <li>La serie queda marcada como enviada; también puedes marcarla a mano y filtrar por enviadas o pendientes.</li>
+  </ol>`},
+
+{t: "Traer cómics de Telegram", si: c => c.rec, h: c => `
+  <p>En la pestaña <b>Recibir</b>:</p>
+  <ol>
+    <li>Pulsa <b>Canales…</b> y marca los canales, grupos o temas que quieres leer. La primera vez lee sus últimos 2000
+      mensajes; después, solo lo nuevo.</li>
+    <li>Cada portada con su pie y los archivos que vienen detrás forman una <b>ficha</b>. Ábrela para ver título, autores,
+      fecha y sinopsis.</li>
+    <li>Elige la biblioteca, revisa el nombre de la carpeta y pulsa <b>Descargar</b>. Va a
+      <code>&lt;biblioteca&gt;${c.win ? "\\Telegram\\" : "/Telegram/"}&lt;serie&gt;</code>
+      ${c.komga ? "y se pide a Komga que la escanee, con autores, fecha y sinopsis" : "con su portada y una ficha con autores, fecha y sinopsis"}.</li>
+    <li>La base de datos crece con los mensajes leídos: en <b>Canales… › Base de datos</b> la dejas en los MB que quieras
+      (borra los mensajes más antiguos, nunca lo descargado).</li>
+  </ol>`},
+
+{t: "El vigilante", si: c => c.rec, h: c => `
+  <p>Para las series que sigues: cuando llegan archivos nuevos de una de ellas, te avisa y, si quieres, los descarga solos.</p>
+  <h3>Avisos que suenan: tu bot (opcional)</h3>
+  <ol>
+    <li>En Telegram, abre <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a>, escribe
+      <code>/newbot</code> y sigue sus preguntas (nombre y usuario del bot). Te da un <b>token</b>.</li>
+    <li>Pon el token en <code>VIGILANTE_BOT_TOKEN</code>, en <code>envio${c.win ? "\\" : "/"}.env</code>, y vuelve a arrancar la web.</li>
+    <li>Busca tu bot en Telegram, ábrelo y pulsa <b>Iniciar</b> (un bot no puede escribirte antes).</li>
+  </ol>
+  <p>Sin bot, los avisos llegan a tus «Mensajes guardados», pero esos no suenan.</p>
+  <h3>Vigilar una serie</h3>
+  <ol>
+    <li>En <b>Recibir</b>, pulsa <b>Vigilante…</b> (o <b>👁 Vigilar</b> dentro de una ficha) y escribe el título o una parte.
+      Casa cuando todas las palabras están en el título o en el nombre de un archivo; debajo ves con qué de lo ya leído casaría.</li>
+    <li>Elige <b>Solo avisar</b> o <b>Avisar y descargar</b>. Para descargar, di a qué biblioteca y carpeta: todos los
+      números irán siempre a la misma${c.komga ? ", y Komga los juntará en una sola serie" : ""}.</li>
+    <li>Pulsa <b>Probar aviso</b> para comprobar que te llega.</li>
+  </ol>
+  <p>Solo cuenta lo que llega después de darla de alta. Si la web estaba cerrada, lo comprueba al arrancarla.</p>`},
+
+{t: "Que arranque sola (opcional)", h: c => c.win ? `
+  <p>Si quieres que la web se abra sola al encender el ordenador:</p>
+  <ol>
+    <li>Pulsa <kbd>Windows</kbd>+<kbd>R</kbd>, escribe <code>shell:startup</code> y pulsa <kbd>Intro</kbd>: se abre la carpeta de Inicio.</li>
+    <li>En otra ventana, en la carpeta del programa, arrastra <code>iniciar.bat</code> a la carpeta de Inicio
+      <b>con el botón derecho</b> y elige <b>Crear acceso directo aquí</b>.</li>
+    <li>Opcional: botón derecho en el acceso directo › Propiedades › Ejecutar: <b>Minimizada</b>.</li>
+  </ol>
+  <h3>Usarla desde el móvil u otro ordenador de casa</h3>
+  <p>En <code>envio\\.env</code>: <code>ENVIO_HOST=0.0.0.0</code>, más un usuario y una clave en <code>ENVIO_USUARIO</code> y
+    <code>ENVIO_CLAVE</code> (sin ellos no arranca). Entra con la IP de este ordenador, por ejemplo
+    <code>http://192.168.1.20:8796</code>. Windows te preguntará si dejas pasar a Python por el cortafuegos: solo redes privadas.</p>` : `
+  <h3>Linux (también en un servidor)</h3>
+  <p>Con un servicio de tu usuario, que además la reinicia si falla:</p>
+  ${cod("mkdir -p ~/.config/systemd/user && cp ~/comics-telegram/envio/comics-envio.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now comics-envio")}
+  <p>Para que funcione sin tener la sesión abierta: <code>sudo loginctl enable-linger "$USER"</code>. Sus mensajes:
+    <code>journalctl --user -u comics-envio -f</code>. Si la carpeta no es <code>~/comics-telegram</code>, cambia las rutas en el
+    archivo <code>.service</code> antes.</p>
+  <h3>Mac</h3>
+  <p><em>Ajustes del Sistema › General › Ítems de inicio</em> › <b>+</b> › elige <code>iniciar.command</code>.</p>
+  <h3>Usarla desde el móvil u otro ordenador de casa</h3>
+  <p>En <code>envio/.env</code>: <code>ENVIO_HOST=0.0.0.0</code>, más un usuario y una clave en <code>ENVIO_USUARIO</code> y
+    <code>ENVIO_CLAVE</code> (sin ellos no arranca), y entra con la IP del ordenador: <code>http://192.168.1.20:8796</code>.
+    No abras el puerto en el router: para entrar desde fuera de casa, mejor una VPN como
+    <a href="https://tailscale.com" target="_blank" rel="noopener">Tailscale</a>.</p>`},
+
+{t: "Problemas y actualizar", h: c => {
+  const filas = [
+    [1, "«Falta Python» o «python no se reconoce»", c.win ? "Reinstala Python marcando «Add python.exe to PATH», y vuelve a hacer doble clic en instalar.bat." : "Instala Python (paso 2) y repite ./instalar.sh."],
+    [1, "«faltan TG_API_ID y TG_API_HASH»", "Rellénalos en envio/.env, guarda y vuelve a arrancar la web."],
+    [1, "«la sesión no está iniciada»", `Cierra la web y haz el paso «Iniciar sesión en Telegram». No pueden usar la sesión dos programas a la vez.`],
+    [c.env, "«falta elegir a qué grupo se envía»", "Pulsa el destino, arriba a la derecha de Enviar, y elige un chat."],
+    [c.komga, "Error 401 de Komga", "La clave de API no vale: crea otra en Komga y cámbiala en envio/.env."],
+    [c.komga && c.rec, "No sale ninguna biblioteca para descargar", "Revisa KOMGA_RUTAS: la parte de la izquierda tiene que ser igual que la carpeta raíz de la biblioteca en Komga, y la de la derecha tiene que existir en este ordenador."],
+    [!c.komga, "No sale ninguna serie", "Revisa CARPETAS en envio/.env (nombre=carpeta) y que dentro haya carpetas con cómics."],
+    [!c.komga, "Series sin portada", "Falta 7-Zip (para .cbr) o Poppler (para .pdf): paso «Programas para las portadas». O pon un cover.jpg en la carpeta de la serie."],
+    [c.env, "Telegram corta los envíos («FloodWait»)", "Sube ENVIO_PAUSA en envio/.env: Telegram limita lo que una cuenta puede subir seguido."],
+    [c.rec, "«bot: … (abre el bot y pulsa Iniciar)»", "Abre tu bot en Telegram, pulsa Iniciar y prueba otra vez el aviso."],
+    [1, "La web no abre en el navegador", "Mira los mensajes de la ventana negra: el último error dice qué falta. Si el puerto 8796 está ocupado, cambia ENVIO_PUERTO."],
+  ].filter(f => f[0]);
+  return `
+  <table><tr><th>Si pasa esto</th><th>Haz esto</th></tr>
+    ${filas.map(([, a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</table>
+  <h3>Actualizar a una versión nueva</h3>
+  ${c.win ? `<p>Descarga otra vez el <a href="${ZIP}">ZIP</a>, extráelo y copia su contenido encima de la carpeta del
+    programa (di que sí a reemplazar). Tu configuración (<code>envio\\.env</code>), la sesión y los datos no se tocan.
+    Luego, doble clic en <code>instalar.bat</code>.</p>` :
+    `${cod("cd ~/comics-telegram && git pull && ./instalar.sh")}<p>Tu configuración, la sesión y los datos no se tocan.</p>`}
+  <p>¿Otro problema? Avísalo en <a href="${REPO}/issues">${REPO.replace("https://", "")}/issues</a>, sin pegar tus claves.</p>`}},
+];
+
+function pasoPagina(so, bib, ver, n) {
+  const c = {so, bib, ver, win: so === "windows", komga: bib === "komga",
+             env: ver !== "recibir", rec: ver !== "enviar"};
+  const pasos = PASOS.filter(p => !p.si || p.si(c));
+  n = Math.min(Math.max(1, n), pasos.length);
+  const p = pasos[n - 1], base = `#/${so}/${bib}/${ver}/`;
+  document.title = `${n}. ${p.t} · Komga ⇄ Telegram`;
+  $("#app").innerHTML = `
+  <div class="barra-sup"><div class="ancho">
+    <a class="inicio" href="#/">Komga ⇄ Telegram</a>
+    <span class="eleg">${NOMBRES.so[so]} · ${NOMBRES.bib[bib]} · ${NOMBRES.ver[ver]} · <a href="#/">cambiar</a></span>
+  </div><div class="progreso"><div style="width:${n / pasos.length * 100}%"></div></div></div>
+  <main class="ancho">
+    <section class="paso">
+      <div class="num-paso">Paso ${n} de ${pasos.length}</div>
+      <h2>${p.t}</h2>
+      ${p.h(c)}
+    </section>
+    <nav class="nav-pasos">
+      ${n > 1 ? `<a class="btn sec" href="${base}${n - 1}">← ${esc(pasos[n - 2].t)}</a>` : `<a class="btn sec" href="#/">← Inicio</a>`}
+      ${n < pasos.length ? `<a class="btn pri" href="${base}${n + 1}">${esc(pasos[n].t)} →</a>` : `<a class="btn pri" href="#/">Terminado ✓</a>`}
+    </nav>
+    <details class="indice-pasos"><summary>Todos los pasos</summary><ol>
+      ${pasos.map((q, i) => `<li><a href="${base}${i + 1}" class="${i + 1 === n ? "aqui" : ""}">${esc(q.t)}</a></li>`).join("")}
+    </ol></details>
+  </main>`;
+  for (const pre of document.querySelectorAll("pre")) {
+    const b = document.createElement("button");
+    b.className = "copiar"; b.textContent = "Copiar";
+    b.onclick = () => navigator.clipboard.writeText(pre.querySelector("code").innerText)
+      .then(() => { b.textContent = "Copiado"; setTimeout(() => b.textContent = "Copiar", 1500); });
+    pre.append(b);
+  }
+}
+
+function ruta() {
+  const m = location.hash.match(/^#\/(windows|unix)\/(komga|carpetas)\/(enviar|recibir|ambas)\/(\d+)$/);
+  if (m) pasoPagina(m[1], m[2], m[3], +m[4]); else portada();
+  scrollTo(0, 0);
+}
+addEventListener("hashchange", ruta);
+ruta();
 </script>
 </body>
 </html>

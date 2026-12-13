@@ -43,10 +43,10 @@ from flask import Response, abort, jsonify, request, send_file
 EXT = {".cbz", ".cbr", ".cb7", ".cbt", ".pdf", ".epub", ".zip", ".rar", ".7z"}
 SOLO_VOLUMEN = re.compile(r"^\W*vol(?:umen|ume)?\.?\s*0*(\d+)\W*$", re.I)
 CARPETA = os.environ.get("RECIBIR_CARPETA", "Telegram")
-INICIO = int(os.environ.get("RECIBIR_INICIO", "2000"))
-CADA = int(os.environ.get("RECIBIR_CADA", "60"))
-DATOS_PAUSA = int(os.environ.get("RECIBIR_DATOS_PAUSA", "10"))
-DATOS_DIA = int(os.environ.get("RECIBIR_DATOS_DIA", "100"))
+INICIO = int(os.environ.get("RECIBIR_INICIO") or "2000")
+CADA = int(os.environ.get("RECIBIR_CADA") or "60")
+DATOS_PAUSA = int(os.environ.get("RECIBIR_DATOS_PAUSA") or "10")
+DATOS_DIA = int(os.environ.get("RECIBIR_DATOS_DIA") or "100")
 BOT_TOKEN = os.environ.get("VIGILANTE_BOT_TOKEN", "").strip()
 BOT_CHAT = os.environ.get("VIGILANTE_CHAT", "").strip()
 SEP_AUTORES = re.compile(r"\s*(?:,|;|&|/|\by\b|\band\b)\s*")
@@ -411,11 +411,11 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
                     portada.write_bytes(foto_de(t["fuente"], t["foto"]).read_bytes())
                 except Exception:
                     traceback.print_exc()
-        t["fase"] = "pidiendo a Komga que escanee"
+        t["fase"] = "actualizando la biblioteca"
         try:
             escanear(t["biblioteca"])
         except Exception as e:
-            t["aviso"] = f"Komga no ha escaneado: {e}"
+            t["aviso"] = f"la biblioteca no se ha actualizado: {e}"
             return
         x = buscar_ficha_o_nada(t["ficha"])
         if aplicar_komga and x:

@@ -54,8 +54,17 @@ function chipsFicha(m) {   // etiquetas para la ficha
     .map(t => `<span class="etq">${esc(t)}</span>`).join(" ");
 }
 
+// «Komga» o, sin Komga (CARPETAS en el .env), «la biblioteca»: lo usan los textos de las páginas.
+let BIB = "Komga";
+function ponerBiblioteca(d) {
+  if (!d || d.biblioteca !== "carpetas" || BIB !== "Komga") return;
+  BIB = "la biblioteca";
+  document.querySelectorAll("[data-bib]").forEach(e => e.textContent = e.dataset.bib);
+}
+
 // Pestañas de las partes que no se usan (MODOS en el .env), fuera.
 fetch("/api/estado").then(r => r.json()).then(d => {
+  ponerBiblioteca(d);
   const m = d.modos || ["enviar", "recibir"];
   document.querySelectorAll("nav.paginas a").forEach(a => {
     const p = a.getAttribute("href");

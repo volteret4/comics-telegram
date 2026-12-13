@@ -18,7 +18,7 @@ también el fileHash de los libros y, al arrancar o al cambiar la lista de serie
 
 El grupo o tema al que se envía se elige en la web; TG_CHAT y TG_TEMA solo dan el primero.
 Variables (.env junto a este archivo): KOMGA_API_KEY, KOMGA_URL, TG_API_ID, TG_API_HASH, TG_CHAT, TG_TEMA,
-KOMGA_RUTAS, KOMGA_WEB (Komga visto desde el navegador; KOMGA_URL), ENVIO_PUERTO (8796), ENVIO_HOST (0.0.0.0), ENVIO_USUARIO y ENVIO_CLAVE (basic auth).
+KOMGA_RUTAS, KOMGA_WEB (Komga visto desde el navegador; KOMGA_URL), ENVIO_PUERTO (8796), ENVIO_HOST (127.0.0.1; 0.0.0.0 = abierta a la red), ENVIO_USUARIO y ENVIO_CLAVE (basic auth).
 Si escucha solo en 127.0.0.1 (ENVIO_HOST), detrás de un proxy con login (nginx + tinyauth, por ejemplo), no hace
 falta basic auth. Si escucha hacia fuera sin ENVIO_USUARIO y ENVIO_CLAVE, no arranca.
 
@@ -46,14 +46,14 @@ from pathlib import Path
 
 import requests
 import almacen
-from flask import Flask, Response, jsonify, redirect, request, send_from_directory
+from flask import Flask, Response, abort, jsonify, redirect, request, send_from_directory
 
 AQUI = Path(__file__).resolve().parent
 ESTADO = Path(os.path.expanduser("~/.local/state/comics_envio"))
 CACHE = Path(os.path.expanduser("~/.cache/comics_envio"))
 MAX_PIE = 1024          # límite de Telegram para el pie de una foto (sin Premium)
 ALBUM = 10              # máximo de archivos por álbum
-PAUSA = int(os.environ.get("ENVIO_PAUSA", "20"))   # segundos entre paquetes
+PAUSA = int(os.environ.get("ENVIO_PAUSA") or "20")   # segundos entre paquetes
 VOLUMEN = re.compile(r"\bvol(?:umen|ume)?\b\.?\s*0*(\d+)", re.I)
 
 
@@ -72,12 +72,14 @@ cargar_env(AQUI / ".env")
 KOMGA = os.environ.get("KOMGA_URL", "http://localhost:25600").rstrip("/")
 KOMGA_KEY = os.environ.get("KOMGA_API_KEY", "")
 KOMGA_WEB = (os.environ.get("KOMGA_WEB") or KOMGA).rstrip("/")   # Komga visto desde el navegador (enlaces de la galería)
+# Sin Komga: bibliotecas en carpetas ("Nombre=/ruta;Otra=/ruta2"); si está puesto, no se usa Komga para nada
+CARPETAS = os.environ.get("CARPETAS", "").strip()
 USUARIO = os.environ.get("ENVIO_USUARIO", "")
 CLAVE = os.environ.get("ENVIO_CLAVE", "")
-PUERTO = int(os.environ.get("ENVIO_PUERTO", "8796"))
+PUERTO = int(os.environ.get("ENVIO_PUERTO") or "8796")
 # Partes de la web que se usan: enviar (Komga -> Telegram), recibir (Telegram -> Komga) o las dos
 MODOS = {m.strip().lower() for m in os.environ.get("MODOS", "enviar,recibir").split(",") if m.strip()} or {"enviar", "recibir"}
-HOST = os.environ.get("ENVIO_HOST", "0.0.0.0")
+HOST = os.environ.get("ENVIO_HOST") or "127.0.0.1"
 SOLO_LOCAL = HOST in ("127.0.0.1", "localhost", "::1")
 TG_API_ID = int(os.environ.get("TG_API_ID") or 0)
 TG_API_HASH = os.environ.get("TG_API_HASH", "")
@@ -97,6 +99,11 @@ MARCAS = BD.tabla("marcas", cache=True)   # serie -> {"fecha", "como": "manual"|
 # Komga da IDs nuevos a una serie y a sus libros si su carpeta se mueve: por eso cada cosa guarda también el
 # fileHash de los libros (huellas, hashes, excluidos_h), y reenganchar() la pasa a la serie nueva.
 
+CAR = None
+if CARPETAS:
+    import carpetas
+    CAR = carpetas.Carpetas(CARPETAS, CACHE, BD.tabla("huellas_disco"))
+
 app = Flask(__name__, static_folder=None)
 http = requests.Session()
 http.headers["X-API-Key"] = KOMGA_KEY
@@ -105,6 +112,8 @@ _cerrojo = threading.Lock()
 
 # ------------------------------------------------------------------ Komga
 def komga(ruta, **params):
+    if CAR:
+        return CAR.api(ruta, **params)
     r = http.get(f"{KOMGA}/api/v1/{ruta}", params=params, timeout=60)
     r.raise_for_status()
     return r.json()
@@ -345,6 +354,8 @@ def reenganchar_ahora():
         reenganchar(s["id"] for s in komga("series", unpaged="true")["content"])
     except requests.RequestException as e:
         print(f"Komga no responde ({KOMGA}): {e}", flush=True)
+    except OSError as e:
+        print(f"carpetas: {e}", flush=True)
     except Exception:
         traceback.print_exc()
 
@@ -482,8 +493,14 @@ def foto(url):
     """JPEG a tamaño de Telegram."""
     r = http.get(url, timeout=120)
     r.raise_for_status()
+    return foto_de(r.content)
+
+
+def foto_de(datos):
+    if not datos:
+        raise RuntimeError("no se ha podido sacar la imagen (¿falta 7z, unrar o pdftoppm?)")
     from PIL import Image
-    img = Image.open(io.BytesIO(r.content)).convert("RGB")
+    img = Image.open(io.BytesIO(datos)).convert("RGB")
     img.thumbnail((2560, 2560))
     out = io.BytesIO()
     img.save(out, "JPEG", quality=90)
@@ -493,7 +510,15 @@ def foto(url):
 
 
 def primera_pagina(libro_id):
+    if CAR:
+        return foto_de(CAR.pagina1(libro_id))
     return foto(f"{KOMGA}/api/v1/books/{libro_id}/pages/1?convert=jpeg")
+
+
+def portada_serie(sid):
+    if CAR:
+        return foto_de(CAR.portada_serie(sid))
+    return foto(f"{KOMGA}/api/v1/series/{sid}/thumbnail")
 
 
 def mandar(t, archivo, pie=None, **kw):
@@ -503,6 +528,8 @@ def mandar(t, archivo, pie=None, **kw):
 
 def preparar(b, carpeta, al_avanzar):
     """Ruta del archivo: la del disco si está aquí; si no, se descarga de Komga."""
+    if CAR:
+        return CAR.ruta_libro(b["id"])
     local = en_disco(komga(f"books/{b['id']}")["url"])   # la ruta la da Komga, no la web
     if local:
         return local
@@ -519,7 +546,7 @@ def enviar(t):
     try:
         if t["con_foto"]:
             t["fase"] = "foto de la serie con el pie"
-            img = foto(f"{KOMGA}/api/v1/series/{t['serie']}/thumbnail") if t["foto"] == "serie" \
+            img = portada_serie(t["serie"]) if t["foto"] == "serie" \
                 else primera_pagina(t["grupos"][0]["libros"][0]["id"])
             mandar(t, img, t["pie"])
         primero = True
@@ -616,7 +643,8 @@ def estaticos(f):
 
 @app.get("/api/estado")
 def estado():
-    return jsonify({"telegram": tg.estado(), "max_pie": MAX_PIE, "pausa": PAUSA, "album": ALBUM, "komga": KOMGA_WEB,
+    return jsonify({"telegram": tg.estado(), "max_pie": MAX_PIE, "pausa": PAUSA, "album": ALBUM,
+                    "komga": "" if CAR else KOMGA_WEB, "biblioteca": "carpetas" if CAR else "komga",
                     "modos": sorted(MODOS)})
 
 
@@ -676,6 +704,9 @@ def guardar_config(sid):
 def guardar_sinopsis(sid):
     """Corrige la sinopsis en Komga y la bloquea para que un escaneo no la vuelva a cambiar."""
     texto = request.get_json(force=True).get("texto", "").strip()
+    if CAR:
+        CAR.poner_sinopsis(sid, texto)
+        return jsonify({"ok": True})
     ruta = f"series/{sid}"
     if komga(ruta).get("oneshot"):        # la de un one-shot va en su libro, que es la que enseña Komga
         ruta = "books/" + komga(f"series/{sid}/books", unpaged="true")["content"][0]["id"]
@@ -686,6 +717,16 @@ def guardar_sinopsis(sid):
 
 @app.get("/api/portada/<tipo>/<kid>")
 def miniatura(tipo, kid):
+    if CAR:
+        datos = CAR.portada_serie(kid) if tipo == "serie" else CAR.pagina1(kid)
+        if not datos:
+            abort(404)
+        from PIL import Image
+        img = Image.open(io.BytesIO(datos)).convert("RGB")
+        img.thumbnail((600, 900))
+        out = io.BytesIO()
+        img.save(out, "JPEG", quality=85)
+        return Response(out.getvalue(), 200, {"Content-Type": "image/jpeg", "Cache-Control": "max-age=3600"})
     ruta = f"series/{kid}/thumbnail" if tipo == "serie" else f"books/{kid}/thumbnail"
     r = http.get(f"{KOMGA}/api/v1/{ruta}", timeout=60)
     return Response(r.content, r.status_code, {"Content-Type": r.headers.get("Content-Type", "image/jpeg"),
@@ -751,7 +792,9 @@ def ver_trabajos():
 
 # ------------------------------------------------------------------ recibir (otra página, misma sesión)
 def bibliotecas_locales():
-    """Bibliotecas de Komga cuya carpeta está en este disco (KOMGA_RUTAS)."""
+    """Bibliotecas de Komga cuya carpeta está en este disco (KOMGA_RUTAS), o las de CARPETAS."""
+    if CAR:
+        return CAR.bibliotecas()
     out = []
     for b in komga("libraries"):
         for dentro, fuera in RUTAS:
@@ -761,6 +804,10 @@ def bibliotecas_locales():
 
 
 def escanear_biblioteca(lid):
+    if CAR:
+        CAR.olvidar()
+        _titulos["hora"] = 0
+        return
     http.post(f"{KOMGA}/api/v1/libraries/{lid}/scan", timeout=60).raise_for_status()
 
 
@@ -784,7 +831,9 @@ def titulos_komga():
 
 def aplicar_en_komga(destino, info):
     """Espera a que Komga tenga la serie de esa carpeta y le pone la ficha de datos: solo rellena lo vacío y
-    no toca campos bloqueados. info = {"datos", "guion", "dibujo", "sinopsis"}."""
+    no toca campos bloqueados. info = {"datos", "guion", "dibujo", "sinopsis"}. Sin Komga, a la ficha de la carpeta."""
+    if CAR:
+        return CAR.aplicar(destino, info)
     ruta = None
     for dentro, fuera in RUTAS:
         fuera = fuera.rstrip("/")
@@ -847,8 +896,11 @@ def main():
     global tg
     if not (USUARIO and CLAVE) and not SOLO_LOCAL:
         sys.exit("Faltan ENVIO_USUARIO y ENVIO_CLAVE en el .env (o ENVIO_HOST=127.0.0.1 detrás de tinyauth)")
-    if not KOMGA_KEY:
-        sys.exit("Falta KOMGA_API_KEY en el .env")
+    if not KOMGA_KEY and not CAR:
+        sys.exit("Falta KOMGA_API_KEY en el .env (o CARPETAS, para usar carpetas sin Komga)")
+    if CAR:
+        print("Sin Komga: bibliotecas en", ", ".join(f"{l['name']}={l['root']}" for l in CAR.libs),
+              "· herramientas:", ", ".join(h for h, r in CAR.herramientas.items() if r) or "ninguna", flush=True)
     migrar_json()
     tg = Telegram()
     print("Telegram:", tg.estado(), flush=True)
