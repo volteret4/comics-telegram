@@ -704,7 +704,7 @@ def galeria():
 
 
 @app.get("/cola")
-def cola():
+def pagina_cola():
     return send_from_directory(AQUI / "static", "cola.html")
 
 
