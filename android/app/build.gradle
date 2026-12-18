@@ -60,6 +60,8 @@ chaquopy {
 }
 
 dependencies {
+	// kotlin-stdlib-jdk7/jdk8 viejos (de las dependencias) chocan con kotlin-stdlib nuevo: todos a la misma versión
+	implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
 	implementation 'androidx.appcompat:appcompat:1.7.1'
 	implementation 'androidx.webkit:webkit:1.14.0'
 }
