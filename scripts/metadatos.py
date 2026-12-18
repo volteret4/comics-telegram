@@ -1,4 +1,6 @@
-"""Ficha de una serie de cómic: datos de AniList, ComicVine y Wikipedia, cotejados y clasificados por Gemini.
+"""Ficha de una serie de cómic o de un libro: datos de AniList, ComicVine, Wikipedia, Google Books y Open Library,
+cotejados y clasificados por Gemini (clave gratuita en https://aistudio.google.com/apikey). Sin clave de Gemini, la
+ficha es la del candidato que mejor casa con el título (sin géneros ni edad).
 
 Lo usan comics_meta.py (biblioteca) y la web de recibir (fichas de los canales de Telegram).
 Gemini no busca en internet (las claves gratuitas no tienen búsqueda): recibe como pruebas la cabecera del
@@ -7,8 +9,10 @@ nombres de archivo; elige qué candidato es la obra, completa autores y números
 Lo que no salga de las pruebas solo lo pone si lo sabe con seguridad; si no, null.
 
     ficha = buscar("Los combates cotidianos", pistas="Larcenet", gemini_key=..., comicvine_key=...)
+    lista = candidatos("Los combates cotidianos", pistas="Larcenet")   # para elegir a mano (con portada)
 
 Variables: GEMINI_API_KEY (una o varias separadas por comas), GEMINI_MODELOS (en orden de preferencia), COMICVINE_API_KEY o COMICVINE_APIKEY,
+GOOGLE_BOOKS_API_KEY (gratuita; sin ella Google Books casi nunca responde),
 COMICS_META_UA (ComicVine rechaza el User-Agent genérico).
 """
 import json
@@ -84,6 +88,7 @@ def norma(s):
 def anilist(titulo):
     q = """query($s:String){Page(perPage:4){media(search:$s,type:MANGA){id siteUrl format countryOfOrigin isAdult
       genres volumes chapters status startDate{year} endDate{year} title{romaji english native} synonyms
+      coverImage{extraLarge large} description(asHtml:false)
       staff(perPage:6){edges{role node{name{full}}}} tags{name rank}}}}"""
     d = _get("https://graphql.anilist.co", json={"query": q, "variables": {"s": titulo}}, pausa=1.5)
     out = []
@@ -94,7 +99,9 @@ def anilist(titulo):
                     "tomos": m["volumes"], "capitulos": m["chapters"], "estado": m["status"],
                     "inicio": m["startDate"]["year"], "fin": m["endDate"]["year"],
                     "autores": [f'{e["node"]["name"]["full"]} ({e["role"]})' for e in m["staff"]["edges"]
-                                if not re.search(r"assist|translat|letter|touch", e["role"], re.I)]})
+                                if not re.search(r"assist|translat|letter|touch", e["role"], re.I)],
+                    "portada": (m.get("coverImage") or {}).get("extraLarge") or (m.get("coverImage") or {}).get("large"),
+                    "sinopsis": re.sub(r"<[^>]+>", "", m.get("description") or "")[:1500]})
     return out
 
 
@@ -103,11 +110,135 @@ def comicvine(titulo, clave):
         return []
     d = _get("https://comicvine.gamespot.com/api/search/", {
         "api_key": clave, "format": "json", "resources": "volume", "query": titulo, "limit": 6,
-        "field_list": "id,name,start_year,publisher,count_of_issues,site_detail_url,deck"}, pausa=1.5)
+        "field_list": "id,name,start_year,publisher,count_of_issues,site_detail_url,deck,image"}, pausa=1.5)
     return [{"id": v["id"], "nombre": v.get("name"), "inicio": v.get("start_year"),
              "editorial": (v.get("publisher") or {}).get("name"), "numeros": v.get("count_of_issues"),
-             "url": v.get("site_detail_url"), "resumen": (v.get("deck") or "")[:200]}
+             "url": v.get("site_detail_url"), "resumen": (v.get("deck") or "")[:200],
+             "portada": (v.get("image") or {}).get("super_url") or (v.get("image") or {}).get("medium_url")}
             for v in (d or {}).get("results", [])]
+
+
+def _google_books(q):
+    """Una consulta, sin reintentos: sin clave el cupo es compartido y a menudo está agotado (429 todo el día)."""
+    params = {"q": q, "maxResults": 8, "printType": "books"}
+    clave = os.environ.get("GOOGLE_BOOKS_API_KEY")
+    if clave:
+        params["key"] = clave
+    try:
+        r = S.get("https://www.googleapis.com/books/v1/volumes", params=params, timeout=30)
+    except requests.RequestException:
+        return None
+    if r.status_code != 200:
+        aviso(f"Google Books {r.status_code}" + ("" if clave else " (sin GOOGLE_BOOKS_API_KEY: cupo compartido)"))
+        return None
+    return r.json()
+
+
+def google_books(titulo, pistas=""):
+    """Libros y cómics editados (muchos en español), con portada, autores, editorial, año y sinopsis.
+    GOOGLE_BOOKS_API_KEY (gratuita, Google Cloud) opcional, pero sin ella casi nunca hay cupo."""
+    d = _google_books(f"intitle:{titulo}" + (f" inauthor:{pistas.split()[0]}" if pistas.strip() else ""))
+    if d is not None and not d.get("items") and pistas.strip():
+        d = _google_books(f"intitle:{titulo}")
+    out = []
+    for v in (d or {}).get("items", []):
+        i = v.get("volumeInfo") or {}
+        img = (i.get("imageLinks") or {})
+        portada = img.get("extraLarge") or img.get("large") or img.get("medium") or img.get("thumbnail")
+        if portada:
+            portada = portada.replace("http://", "https://").replace("&edge=curl", "")
+        isbn = next((x["identifier"] for x in i.get("industryIdentifiers") or [] if x.get("type") == "ISBN_13"), None)
+        out.append({"id": v.get("id"), "titulo": " ".join(x for x in (i.get("title"), i.get("subtitle")) if x),
+                    "autores": i.get("authors") or [], "editorial": i.get("publisher"),
+                    "anyo": int(i["publishedDate"][:4]) if (i.get("publishedDate") or "")[:4].isdigit() else None,
+                    "sinopsis": re.sub(r"<[^>]+>", "", i.get("description") or "")[:1500], "portada": portada,
+                    "paginas": i.get("pageCount"), "isbn": isbn, "idioma": i.get("language"),
+                    "url": i.get("infoLink") or i.get("canonicalVolumeLink")})
+    return out
+
+
+def open_library(titulo, pistas=""):
+    """Libros y álbumes ilustrados, con portada por ISBN. Sin clave (sin sinopsis en la búsqueda)."""
+    params = {"title": titulo, "limit": 6,
+              "fields": "key,title,author_name,first_publish_year,publisher,cover_i,isbn,number_of_pages_median"}
+    if pistas.strip():
+        params["author"] = pistas.split()[0]
+    d = _get("https://openlibrary.org/search.json", params, pausa=1.0)
+    if not (d or {}).get("docs") and "author" in params:
+        params.pop("author")
+        d = _get("https://openlibrary.org/search.json", params, pausa=1.0)
+    return [{"id": x.get("key"), "titulo": x.get("title"), "autores": x.get("author_name") or [],
+             "editorial": (x.get("publisher") or [None])[0], "anyo": x.get("first_publish_year"),
+             "portada": f"https://covers.openlibrary.org/b/id/{x['cover_i']}-L.jpg" if x.get("cover_i") else None,
+             "paginas": x.get("number_of_pages_median"), "isbn": (x.get("isbn") or [None])[0],
+             "url": f"https://openlibrary.org{x['key']}" if x.get("key") else None}
+            for x in (d or {}).get("docs", [])]
+
+
+def bajar_imagen(url, maximo=15_000_000):
+    """Bytes de una portada (JPEG), comprobando que es una imagen de verdad."""
+    import io
+    from PIL import Image
+    if not re.match(r"https?://", url or ""):
+        raise ValueError("dirección de imagen no válida")
+    r = S.get(url, timeout=60, stream=True)
+    r.raise_for_status()
+    datos = r.raw.read(maximo + 1, decode_content=True)
+    if len(datos) > maximo:
+        raise ValueError("imagen demasiado grande")
+    img = Image.open(io.BytesIO(datos))
+    if img.width < 50 or img.height < 50:          # Open Library da un píxel si no tiene portada
+        raise ValueError("esa fuente no tiene portada")
+    out = io.BytesIO()
+    img.convert("RGB").save(out, "JPEG", quality=90)
+    return out.getvalue()
+
+
+def _parecido(a, b):
+    """0..1: cuántas palabras del título buscado tiene el candidato."""
+    wa, wb = set(norma(a).split()), set(norma(b).split())
+    return len(wa & wb) / max(len(wa), 1) if wa else 0
+
+
+def candidatos(titulo, pistas="", comicvine_key=None):
+    """Lo que dicen todas las fuentes, a la vez y con el mismo formato, para elegir a mano (portada incluida):
+    [{fuente, titulo, autores, editorial, anyo, sinopsis, portada, url}], los más parecidos al título primero."""
+    from concurrent.futures import ThreadPoolExecutor
+    comicvine_key = comicvine_key or os.environ.get("COMICVINE_API_KEY") or os.environ.get("COMICVINE_APIKEY")
+    busqueda = re.sub(r"\s+", " ", titulo).strip()
+    with ThreadPoolExecutor(4) as ex:
+        f_gb, f_ol = ex.submit(google_books, busqueda, pistas), ex.submit(open_library, busqueda, pistas)
+        f_al, f_cv = ex.submit(anilist, busqueda), ex.submit(comicvine, busqueda, comicvine_key)
+        gb, ol, al, cv = (f.result() for f in (f_gb, f_ol, f_al, f_cv))
+    out = [dict(x, fuente="Google Books") for x in gb]
+    out += [dict(x, fuente="Open Library") for x in ol]
+    out += [{"fuente": "AniList", "id": x["id"], "titulo": x["titulos"][0] if x["titulos"] else "",
+             "autores": [re.sub(r" \(.*\)$", "", a) for a in x["autores"]], "editorial": None, "anyo": x["inicio"],
+             "sinopsis": x.get("sinopsis") or "", "portada": x.get("portada"), "url": x["url"]} for x in al]
+    out += [{"fuente": "ComicVine", "id": x["id"], "titulo": x["nombre"], "autores": [], "editorial": x["editorial"],
+             "anyo": x["inicio"], "sinopsis": x["resumen"], "portada": x.get("portada"), "url": x["url"]} for x in cv]
+    pista = set(norma(pistas).split())
+    for x in out:
+        x["parecido"] = round(_parecido(busqueda, x.get("titulo") or "")
+                              + (0.3 if pista & set(norma(" ".join(x.get("autores") or [])).split()) else 0)
+                              + (0.1 if x.get("portada") else 0) + (0.1 if x.get("sinopsis") else 0), 2)
+    out.sort(key=lambda x: -x["parecido"])
+    return out
+
+
+def ficha_sin_gemini(titulo, pistas="", sinopsis=""):
+    """La ficha del candidato que mejor casa (sin clasificar: géneros y edad vacíos, confianza baja)."""
+    lista = candidatos(titulo, pistas)
+    mejor = next((x for x in lista if _parecido(titulo, x.get("titulo") or "") >= 0.6), None)
+    if not mejor:
+        raise RuntimeError("ninguna fuente conoce ese título")
+    return {"titulo": mejor.get("titulo") or titulo, "guion": mejor.get("autores") or [], "dibujo": [],
+            "editorial": mejor.get("editorial"), "anyo_inicio": mejor.get("anyo"), "estado": "desconocido",
+            "tipo": "Otro", "formato": "Serie", "generos": [], "edad": None,
+            "sinopsis": sinopsis or mejor.get("sinopsis") or None, "portada": mejor.get("portada"),
+            "confianza": "baja", "modelo": None, "fuentes": [mejor["fuente"].lower()],
+            "enlaces": [{"label": mejor["fuente"], "url": mejor["url"]}] if mejor.get("url") else [],
+            "buscado": time.strftime("%Y-%m-%d"), "edad_komga": None}
 
 
 def wikipedia(url=None, titulo=None, lang="es"):
@@ -188,6 +319,11 @@ INSTRUCCIONES = """Eres bibliotecario de cómics. Identifica la obra descrita en
 - confianza: alta si las pruebas identifican la obra sin duda; baja si solo tienes el título."""
 
 
+def _sin(lista, campos=("portada", "sinopsis")):
+    """Candidatos para Gemini, sin lo que no le sirve para identificar la obra (y gasta)."""
+    return [{k: v for k, v in x.items() if k not in campos} for x in lista]
+
+
 _agotados = {}       # (clave, modelo) -> día en que se acabó su cupo diario
 
 
@@ -254,6 +390,8 @@ def buscar(titulo, *, pistas="", autores=None, sinopsis="", texto="", wikipedia_
     gemini_key = gemini_key or os.environ.get("GEMINI_API_KEY")
     comicvine_key = comicvine_key or os.environ.get("COMICVINE_API_KEY") or os.environ.get("COMICVINE_APIKEY")
     busqueda = re.sub(r"\s+", " ", titulo).strip()
+    if not gemini_key:
+        return ficha_sin_gemini(busqueda, pistas, sinopsis)
     al = anilist(busqueda)
     cv = comicvine(busqueda, comicvine_key)
     wp = None if sin_wikipedia else (wikipedia(url=wikipedia_url) if wikipedia_url else
@@ -264,10 +402,8 @@ def buscar(titulo, *, pistas="", autores=None, sinopsis="", texto="", wikipedia_
     codigo = os.urandom(4).hex()
     prompt = (f"## Código de consulta\n{codigo}\n\n## Lo que sé\n" + json.dumps({k: v for k, v in sabido.items() if v}, ensure_ascii=False, indent=1) +
               "\n\n## Wikipedia\n" + (f"{wp['titulo']}\n{wp['texto']}" if wp else "(nada)") +
-              "\n\n## Candidatos de AniList\n" + (json.dumps(al, ensure_ascii=False) if al else "(nada)") +
-              "\n\n## Candidatos de ComicVine\n" + (json.dumps(cv, ensure_ascii=False) if cv else "(nada)"))
-    if not gemini_key:
-        raise RuntimeError("falta GEMINI_API_KEY")
+              "\n\n## Candidatos de AniList\n" + (json.dumps(_sin(al), ensure_ascii=False) if al else "(nada)") +
+              "\n\n## Candidatos de ComicVine\n" + (json.dumps(_sin(cv), ensure_ascii=False) if cv else "(nada)"))
     f, modelo = gemini(prompt, gemini_key, codigo=codigo)
     f.pop("consulta", None)
     f["modelo"] = modelo
@@ -297,6 +433,7 @@ def buscar(titulo, *, pistas="", autores=None, sinopsis="", texto="", wikipedia_
         fuentes.append("wikipedia")
         enlaces.append({"label": "Wikipedia", "url": wp["url"]})
     f["generos"] = f["generos"][:5]
+    f["portada"] = (m or {}).get("portada") or (c or {}).get("portada")
     f["fuentes"], f["enlaces"], f["buscado"] = fuentes, enlaces, time.strftime("%Y-%m-%d")
     f["edad_komga"] = EDADES.get(f.get("edad"))
     return f

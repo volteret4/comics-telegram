@@ -351,7 +351,8 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
             hoy = time.strftime("%Y-%m-%d")
             if datos_estado["hoy"] != hoy:
                 datos_estado.update(hoy=hoy, n=0)
-            x = None if datos_estado["n"] >= DATOS_DIA or not os.environ.get("GEMINI_API_KEY") else siguiente_sin_datos()
+            # sin Gemini también: la ficha es la del mejor candidato de Open Library, AniList… (metadatos.py)
+            x = None if datos_estado["n"] >= DATOS_DIA else siguiente_sin_datos()
             if not x:
                 time.sleep(60)
                 continue
@@ -420,13 +421,13 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
             hecho += a["bytes"]
             t["progreso"] = hecho / total
             DESCARGAS.put(f"{t['fuente']}/{a['archivo']}", {"ruta": str(final), "fecha": time.strftime("%Y-%m-%d %H:%M")})
-        if t.get("foto"):
-            portada = destino / "cover.jpg"
-            if not portada.exists():
-                try:
-                    portada.write_bytes(foto_de(t["fuente"], t["foto"]).read_bytes())
-                except Exception:
-                    traceback.print_exc()
+        portada = destino / "cover.jpg"
+        if not portada.exists() and (t.get("foto") or t.get("portada_url")):
+            try:      # la foto del mensaje y, si no la hay, la de la ficha de datos (Open Library, AniList…)
+                portada.write_bytes(foto_de(t["fuente"], t["foto"]).read_bytes() if t.get("foto")
+                                    else bajar_imagen(t["portada_url"]))
+            except Exception:
+                traceback.print_exc()
         t["fase"] = "actualizando la biblioteca"
         try:
             escanear(t["biblioteca"])
@@ -587,6 +588,9 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
         for k in viejos:
             AVISOS.quitar(k)
 
+    def bajar_imagen(url):
+        return metadatos.bajar_imagen(url)
+
     def poner_descarga(x, biblioteca, carpeta, archivos):
         b = next((b for b in bibliotecas() if b["id"] == biblioteca), None)
         if not b:
@@ -594,6 +598,7 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
         destino = Path(b["carpeta"]) / CARPETA / nombre_seguro(carpeta or x["titulo"])
         t = {"id": uuid.uuid4().hex[:8], "ficha": x["id"], "fuente": x["fuente"], "titulo": x["titulo"],
              "archivos": archivos, "foto": x["foto"], "destino": str(destino), "biblioteca": b["id"],
+             "portada_url": (DATOS.get(clave_datos(x)) or {}).get("portada"),
              "estado": "en cola", "fase": "", "progreso": 0, "creado": time.time()}
         trabajos[t["id"]] = t
         cola.put(t)

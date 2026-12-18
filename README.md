@@ -11,6 +11,13 @@ carpetas, una por serie.
   de las series que sigues y, si quieres, las descarga solas.
 - **Galería**: las portadas en rejilla, con buscador y filtros.
 - **Cola**: los envíos y las descargas en marcha o en cola, con su progreso, para pararlos.
+- **Datos y portadas**: en la ficha de una serie, «Buscar datos y portada» enseña lo que tienen Open Library,
+  AniList, Google Books y ComicVine (con portada) para elegir. Recibir hace las fichas solo. Open Library y AniList
+  no piden clave; Gemini (clasifica género, edad…) y Google Books piden una clave **gratuita** (Ajustes › Extras).
+- **Apps lectoras** (Moon+ Reader, ReadEra): en Ajustes › carpetas se importa la copia que exportan (.mrstd, .bak).
+  Propone sus carpetas como bibliotecas y aprovecha autores, sinopsis, géneros y portadas de Moon+ (también las
+  de los .cbr, que en el móvil no se pueden abrir) y los favoritos y leídos de las dos. Se guarda en
+  `lectoras.json`, en la carpeta de datos: no se toca nada de las apps ni de los cómics.
 
 No hace falta que el ordenador esté siempre encendido: al arrancar la web lee lo que llegó mientras estaba apagada.
 

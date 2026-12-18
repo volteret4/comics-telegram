@@ -7,10 +7,11 @@ así el resto del programa no distingue una de otra.
 - Serie: cada carpeta con cómics directamente dentro, a cualquier profundidad. Un archivo suelto en la raíz de una
   biblioteca es una serie de un solo tomo (como los one-shots de Komga).
 - Datos de la serie, por orden: .ficha.json (los escribe esta web: sinopsis corregida, autores y datos de
-  «Recibir»), series.json (formato Mylar, el que lee Komga) y el ComicInfo.xml de dentro del primer .cbz.
+  «Recibir»), series.json (formato Mylar, el que lee Komga), el ComicInfo.xml de dentro del primer .cbz y lo que
+  saben las apps lectoras importadas (lectoras.py: Moon+ Reader, ReadEra).
   En una serie de un tomo suelto, la ficha es .<nombre del archivo>.ficha.json, a su lado.
 - Portada: cover.jpg / cover.png / folder.jpg (o <nombre del archivo>.jpg en un tomo suelto); si no hay, la
-  primera página del primer archivo. CBZ y EPUB se abren con Python; CBR, CB7 y demás con 7z, bsdtar o unrar
+  que guardó Moon+ Reader (lectoras.py) y si no, la primera página del primer archivo. CBZ y EPUB se abren con Python; CBR, CB7 y demás con 7z, bsdtar o unrar
   (el primero que haya); PDF con pdftoppm.
 - Huella de cada archivo (fileHash, para reenganchar marcas si se mueve): tamaño y los primeros y últimos 64 KB.
 """
@@ -86,7 +87,7 @@ def no_encontrado(que):
 
 
 class Carpetas:
-    def __init__(self, definicion, cache, huellas=None):
+    def __init__(self, definicion, cache, huellas=None, lectoras=None):
         """definicion: valor de CARPETAS; cache: carpeta para miniaturas; huellas: tabla (almacen.Tabla) opcional
         donde guardar las huellas de los archivos entre arranques."""
         self.libs = []
@@ -102,6 +103,7 @@ class Carpetas:
         self.cache = Path(cache) / "carpetas"
         self.cache.mkdir(parents=True, exist_ok=True)
         self.huellas = huellas
+        self.lectoras = lectoras        # lectoras.Lectoras, o None
         self._indice, self._hora = None, 0
         self._cerrojo = threading.Lock()
         self.herramientas = buscar_herramientas()
@@ -204,8 +206,14 @@ class Carpetas:
         m, d = ci.get("Month", ""), ci.get("Day", "")
         return f"{y}-{int(m):02d}-{int(d) if d.isdigit() else 1:02d}" if m.isdigit() else f"{y}-01-01"
 
+    def _de_lectoras(self, s, idx):
+        if not self.lectoras:
+            return {}
+        bs = [idx["libros"][b] for b in s["libros"]]
+        return self.lectoras.datos_de([b["url"] for b in bs], [b["name"] for b in bs])
+
     def _serie_komga(self, s, idx):
-        f, my = self.ficha(s), self._mylar(s)
+        f, my, le = self.ficha(s), self._mylar(s), self._de_lectoras(s, idx)
         ci = {}
         primero = idx["libros"][s["libros"][0]]
         if Path(primero["url"]).suffix.lower() in (".cbz", ".zip"):
@@ -218,18 +226,23 @@ class Carpetas:
             fecha += "-01-01"
         elif fecha and re.fullmatch(r"\d{4}-\d{2}", fecha):
             fecha += "-01"
-        resumen = f.get("sinopsis") or my.get("description_text") or my.get("description_formatted") or ci.get("Summary") or ""
+        resumen = f.get("sinopsis") or my.get("description_text") or my.get("description_formatted") or ci.get("Summary") \
+            or le.get("sinopsis") or ""
         estado = f.get("estado") or ESTADO_DE_MYLAR.get(str(my.get("status") or "").lower())
-        generos = f.get("generos") or [g.strip() for g in ci.get("Genre", "").split(",") if g.strip()]
+        generos = f.get("generos") or [g.strip() for g in ci.get("Genre", "").split(",") if g.strip()] or le.get("generos") or []
+        etiquetas = list(f.get("etiquetas") or []) + (["Favorito"] if le.get("favorito") else []) + \
+            (["Leído"] if le.get("leidos") and le["leidos"] >= len(s["libros"]) else [])
         return {"id": s["id"], "libraryId": s["libraryId"], "url": s["url"], "name": s["nombre"],
                 "booksCount": len(s["libros"]), "oneshot": s["oneshot"],
                 "metadata": {"title": s["nombre"], "titleSort": s["nombre"], "summary": resumen,
                              "summaryLock": bool(f.get("sinopsis_bloqueada")),
-                             "genres": [g.lower() for g in generos], "tags": [t.lower() for t in f.get("etiquetas") or []],
+                             "genres": [g.lower() for g in generos], "tags": [t.lower() for t in etiquetas],
                              "ageRating": f.get("edad"), "publisher": f.get("editorial") or my.get("publisher") or ci.get("Publisher") or "",
                              "totalBookCount": f.get("total") or my.get("total_issues"), "status": estado,
                              "links": f.get("enlaces") or []},
-                "booksMetadata": {"authors": autores or self._autores_ci(ci), "releaseDate": fecha, "summary": resumen}}
+                "booksMetadata": {"authors": autores or self._autores_ci(ci)
+                                  or [{"name": n, "role": "writer"} for n in le.get("autores") or []],
+                                  "releaseDate": fecha, "summary": resumen}}
 
     def _libro_komga(self, b, con_ci=False):
         ci = self._comicinfo(b["url"]) if con_ci and Path(b["url"]).suffix.lower() in (".cbz", ".zip") else {}
@@ -371,6 +384,12 @@ class Carpetas:
         for p in candidatas:
             if p.is_file():
                 return p.read_bytes()
+        de_lectora = self._de_lectoras(s, self.indice()).get("portada")    # la que guardó Moon+ Reader
+        if de_lectora:
+            try:
+                return Path(de_lectora).read_bytes()
+            except OSError:
+                pass
         return self.pagina1(s["libros"][0])
 
     # ---------------------------------------------------------------- escribir datos
@@ -382,6 +401,31 @@ class Carpetas:
         f.update(sinopsis=texto, sinopsis_bloqueada=True)
         self._guardar_ficha(s, f)
         self._poner_mylar(s, {"description_text": texto})
+
+    def poner_portada(self, sid, jpeg):
+        """cover.jpg de la carpeta (en un tomo suelto, <nombre del archivo>.jpg a su lado)."""
+        s = self.indice()["series"].get(sid)
+        if not s:
+            raise no_encontrado("esa serie")
+        p = Path(s["url"]).with_suffix(".jpg") if s["oneshot"] else Path(s["carpeta"]) / "cover.jpg"
+        p.write_bytes(jpeg)
+
+    def poner_datos(self, sid, d):
+        """Datos elegidos a mano (Buscar datos y portada): mandan sobre lo que hubiera."""
+        s = self.indice()["series"].get(sid)
+        if not s:
+            raise no_encontrado("esa serie")
+        f = self.ficha(s)
+        for k in ("guion", "dibujo", "editorial", "sinopsis"):
+            if d.get(k):
+                f[k] = d[k]
+        if d.get("sinopsis"):
+            f["sinopsis_bloqueada"] = True
+        if str(d.get("anyo") or "").isdigit():
+            f["fecha"] = f"{d['anyo']}-01-01"
+        self._guardar_ficha(s, f)
+        self._poner_mylar(s, {"publisher": d.get("editorial"), "year": int(d["anyo"]) if str(d.get("anyo") or "").isdigit() else None,
+                              "description_text": d.get("sinopsis") or None})
 
     def _poner_mylar(self, s, campos):
         """series.json (Mylar, el que lee Komga) de la carpeta: solo rellena lo que falte, salvo la sinopsis."""

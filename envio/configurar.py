@@ -26,7 +26,8 @@ from flask import abort, jsonify, request, send_from_directory
 import arranque
 import config
 
-SECRETOS = {"TG_API_HASH", "KOMGA_API_KEY", "ENVIO_CLAVE", "GEMINI_API_KEY", "VIGILANTE_BOT_TOKEN", "COMICVINE_API_KEY"}
+SECRETOS = {"TG_API_HASH", "KOMGA_API_KEY", "ENVIO_CLAVE", "GEMINI_API_KEY", "VIGILANTE_BOT_TOKEN", "COMICVINE_API_KEY",
+            "GOOGLE_BOOKS_API_KEY"}
 LOCALES = {"localhost", "127.0.0.1", "::1"}
 # Donde empieza el explorador de carpetas (en Android, la memoria del móvil: /storage/emulated/0)
 CASA = Path(os.environ.get("COMICS_CASA") or Path.home())
@@ -314,9 +315,10 @@ def montar(app, *, modo_config, tg, reiniciar, parar, con_clave):
                 return jsonify({"error": "Falta la clave de API de Komga."})
             val.update(CARPETAS="", KOMGA_URL=(d.get("komga_url") or "").strip().rstrip("/"), KOMGA_API_KEY=key,
                        KOMGA_RUTAS=";".join(f"{k}={v}" for k, v in (d.get("rutas") or {}).items() if v.strip()))
+        val.update(GEMINI_API_KEY=secreto("GEMINI_API_KEY", d.get("gemini")),
+                   GOOGLE_BOOKS_API_KEY=secreto("GOOGLE_BOOKS_API_KEY", d.get("google_books")))
         if "recibir" in modos:
-            val.update(GEMINI_API_KEY=secreto("GEMINI_API_KEY", d.get("gemini")),
-                       VIGILANTE_BOT_TOKEN=secreto("VIGILANTE_BOT_TOKEN", d.get("bot")))
+            val.update(VIGILANTE_BOT_TOKEN=secreto("VIGILANTE_BOT_TOKEN", d.get("bot")))
         if d.get("acceso") == "red":
             usuario, clave = (d.get("usuario") or "").strip(), secreto("ENVIO_CLAVE", d.get("contrasena"))
             if not (usuario and clave):
@@ -361,6 +363,31 @@ def montar(app, *, modo_config, tg, reiniciar, parar, con_clave):
             config.mudar_a(nueva)
         reiniciar()
         return jsonify({"ok": True, "avisos": avisos})
+
+    @app.get("/api/configurar/lectoras/buscar")
+    def lectoras_buscar():
+        import lectoras
+        return jsonify({"copias": [{k: c[k] for k in ("ruta", "app", "fecha")} for c in lectoras.buscar_copias(CASA)][:20]})
+
+    @app.post("/api/configurar/lectoras")
+    def lectoras_importar():
+        """Una copia de Moon+ Reader o ReadEra: subida (datos, en base64) o ya en el disco (ruta)."""
+        import base64
+        import lectoras
+        try:
+            if datos("ruta"):
+                p = Path(datos("ruta"))
+                if not re.search(r"\.(mrstd|bak)$", p.name, re.I):
+                    return jsonify({"error": "Eso no es una copia de Moon+ Reader ni de ReadEra."})
+                crudo = p.read_bytes()
+            else:
+                crudo = base64.b64decode(datos("datos") or "")
+            leido = lectoras.leer(crudo)
+        except (OSError, ValueError) as e:
+            return jsonify({"error": str(e)})
+        lectoras.Lectoras(config.DATOS / "lectoras.json").guardar(leido)
+        return jsonify({"app": leido["app"], "libros": len(leido["libros"]),
+                        "carpetas": [{"ruta": c, "existe": Path(c).is_dir()} for c in leido["carpetas"]]})
 
     @app.post("/api/configurar/exportar")
     def exportar():

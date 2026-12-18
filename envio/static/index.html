@@ -168,12 +168,14 @@ function plegable(nombre, titulo) {
 
 function pintar() {
   $("#detalle").innerHTML = `
-    <div class="cab"><img src="/api/portada/serie/${S.id}" alt="">
+    <div class="cab"><img src="/api/portada/serie/${S.id}${S.portadaV ? "?v=" + S.portadaV : ""}" alt="">
       <div><h2>${esc(S.titulo)}</h2><div class="mute">${esc(S.biblioteca)} · ${esc(S.ruta)} · ${S.libros} libros</div>
       <div class="mute">Guion: ${esc(S.guion.join(", ") || "—")} · Dibujo: ${esc(S.dibujo.join(", ") || "—")} · ${esc(S.fecha || "sin fecha")}</div>
       <div class="mute">${[S.m.editorial, S.m.estado, S.m.total && S.m.total + " en total"].filter(Boolean).map(esc).join(" · ")}</div>
       <div class="chips">${chipsFicha(S.m)}</div>
-      <div class="fila"><span id="marca_txt" class="enviado"></span><button id="marca"></button></div></div></div>
+      <div class="fila"><span id="marca_txt" class="enviado"></span><button id="marca"></button>
+        <button id="buscar_datos" title="Open Library, Google Books, AniList y ComicVine">Buscar datos y portada</button></div></div></div>
+    <section id="candidatos" hidden></section>
     ${KOMGA() ? `<section><h3>Sinopsis</h3>
       <textarea id="sinopsis" rows="5">${esc(S.sinopsis)}</textarea>
       <div class="fila"><button id="guardar_sinopsis">Guardar en Komga</button>
@@ -201,6 +203,7 @@ function pintar() {
   $("#marca").onclick = async () => ponerMarca((await api(`/api/series/${S.id}/marca`, {method: "PUT",
     body: JSON.stringify({enviada: !S.marca})})).marca);
   ponerMarca(S.marca);
+  $("#buscar_datos").onclick = () => buscarDatos();
   $("#guardar_sel").onclick = guardarSeleccion;
   $("#enviar_todo").onclick = () => enviar(grupos(), true, $("#enviar_todo"));
   pintarGrupos();
@@ -293,6 +296,51 @@ function contar() {
 function enviado(libros) {   // fecha del último envío que incluyó todos estos libros
   const ids = libros.map(b => b.id);
   return S.enviados.filter(e => ids.every(i => e.libros.includes(i))).map(e => e.fecha).pop();
+}
+
+// ---------------------------------------------------------------- buscar datos y portada
+let CANDS = [];
+async function buscarDatos(q) {
+  const sec = $("#candidatos");
+  sec.hidden = false;
+  sec.innerHTML = `<h3>Datos y portada</h3>
+    <div class="fila"><input type="search" id="cand_q" value="${esc(q || S.titulo)}" style="flex:1">
+      <button id="cand_ir">Buscar</button><button id="cand_cerrar">Cerrar</button></div>
+    <p class="mute" id="cand_msg">Buscando en Open Library, Google Books, AniList y ComicVine…</p><div class="cands"></div>`;
+  $("#cand_cerrar").onclick = () => sec.hidden = true;
+  $("#cand_ir").onclick = () => buscarDatos($("#cand_q").value);
+  $("#cand_q").onkeydown = e => { if (e.key === "Enter") buscarDatos($("#cand_q").value); };
+  const pistas = [...S.guion, ...S.dibujo].slice(0, 2).join(" ");
+  let j;
+  try { j = await api(`/api/series/${S.id}/candidatos?q=${encodeURIComponent(q || S.titulo)}&pistas=${encodeURIComponent(q ? "" : pistas)}`); }
+  catch (e) { $("#cand_msg").textContent = "Error: " + e.message; return; }
+  CANDS = j.candidatos;
+  $("#cand_msg").textContent = CANDS.length ? "Elige el que sea: se guarda " + (BIB === "Komga" ? "en Komga." : "en la carpeta (cover.jpg y .ficha.json).")
+    + (j.google_books ? "" : " Google Books casi no responde sin su clave (gratuita): ponla en Ajustes.")
+    : "Ninguna fuente lo conoce: prueba con otro título (sin números de tomo) o en otro idioma.";
+  sec.querySelector(".cands").innerHTML = CANDS.map((c, i) => `<div class="cand">
+    ${c.portada ? `<img src="${esc(c.portada)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="sin_portada">sin portada</div>`}
+    <div><b>${esc(c.titulo)}</b> <span class="mute">${esc(c.fuente)}${c.anyo ? " · " + c.anyo : ""}</span>
+      <div class="mute">${esc((c.autores || []).join(", ") || "autor desconocido")}${c.editorial ? " · " + esc(c.editorial) : ""}</div>
+      ${c.sinopsis ? `<p class="mute peq">${esc(c.sinopsis.slice(0, 220))}${c.sinopsis.length > 220 ? "…" : ""}</p>` : ""}
+      <div class="fila"><button class="pri" data-c="${i}" data-que="todo">Usar todo</button>
+        ${c.portada ? `<button data-c="${i}" data-que="portada">Solo portada</button>` : ""}
+        <button data-c="${i}" data-que="datos">Solo datos</button>
+        ${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">ver</a>` : ""}</div></div></div>`).join("");
+  sec.querySelectorAll("[data-c]").forEach(b => b.onclick = () => usarCandidato(CANDS[+b.dataset.c], b.dataset.que, b));
+}
+
+async function usarCandidato(c, que, boton) {
+  boton.disabled = true;
+  const datos = {guion: c.autores, editorial: c.editorial, anyo: c.anyo, sinopsis: c.sinopsis};
+  try {
+    await api(`/api/series/${S.id}/datos`, {method: "POST", body: JSON.stringify({
+      portada: que !== "datos" ? c.portada : null, datos: que !== "portada" ? datos : null})});
+  } catch (e) { boton.disabled = false; return alert(e.message); }
+  const v = Date.now();
+  S = Object.assign(await api("/api/series/" + S.id), {excluidos: S.excluidos, portadaV: v});
+  pintar();
+  document.querySelectorAll(`.serie[data-id="${S.id}"] img`).forEach(i => i.src = i.src.split("?")[0] + "?v=" + v);
 }
 
 async function guardarSinopsis() {

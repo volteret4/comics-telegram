@@ -98,7 +98,8 @@ MARCAS = BD.tabla("marcas", cache=True)   # serie -> {"fecha", "como": "manual"|
 CAR = None
 if CARPETAS and not MODO_CONFIG:
     import carpetas
-    CAR = carpetas.Carpetas(CARPETAS, CACHE, BD.tabla("huellas_disco"))
+    import lectoras
+    CAR = carpetas.Carpetas(CARPETAS, CACHE, BD.tabla("huellas_disco"), lectoras=lectoras.Lectoras(ESTADO / "lectoras.json"))
 
 app = Flask(__name__, static_folder=None)
 http = requests.Session()
@@ -784,6 +785,65 @@ def guardar_sinopsis(sid):
     r = http.patch(f"{KOMGA}/api/v1/{ruta}/metadata", json={"summary": texto, "summaryLock": True}, timeout=30)
     r.raise_for_status()
     return jsonify({"ok": True})
+
+
+def _metadatos():
+    """scripts/metadatos.py (en la app de Android va junto a los demás módulos)."""
+    scripts = AQUI.parent / "scripts"
+    if scripts.is_dir() and str(scripts) not in sys.path:
+        sys.path.insert(0, str(scripts))
+    import metadatos
+    return metadatos
+
+
+@app.get("/api/series/<sid>/candidatos")
+def candidatos_serie(sid):
+    """Datos y portadas de Open Library, Google Books, AniList y ComicVine, para elegir a mano."""
+    q = (request.args.get("q") or "").strip() or komga(f"series/{sid}")["metadata"]["title"]
+    try:
+        return jsonify({"q": q, "candidatos": _metadatos().candidatos(q, request.args.get("pistas", ""))[:24],
+                        "google_books": bool(os.environ.get("GOOGLE_BOOKS_API_KEY"))})
+    except Exception as e:      # noqa: BLE001
+        return jsonify({"error": f"no se ha podido buscar: {e}"}), 502
+
+
+@app.post("/api/series/<sid>/datos")
+def poner_datos(sid):
+    """Lo elegido de un candidato: portada (URL) y datos {guion, dibujo, editorial, anyo, sinopsis}."""
+    d = request.get_json(force=True) or {}
+    hecho = []
+    if d.get("portada"):
+        try:
+            jpeg = _metadatos().bajar_imagen(d["portada"])
+        except Exception as e:      # noqa: BLE001
+            return jsonify({"error": f"no se ha podido bajar la portada: {e}"}), 400
+        if CAR:
+            CAR.poner_portada(sid, jpeg)
+        else:
+            http.post(f"{KOMGA}/api/v1/series/{sid}/thumbnails", params={"selected": "true"},
+                      files={"file": ("portada.jpg", jpeg, "image/jpeg")}, timeout=60).raise_for_status()
+        hecho.append("portada")
+    datos = {k: v for k, v in (d.get("datos") or {}).items() if v not in (None, "", [])}
+    if datos:
+        if CAR:
+            CAR.poner_datos(sid, datos)
+        else:
+            m = {"summary": datos.get("sinopsis"), "summaryLock": True if datos.get("sinopsis") else None,
+                 "publisher": datos.get("editorial")}
+            m = {k: v for k, v in m.items() if v is not None}
+            if m:
+                http.patch(f"{KOMGA}/api/v1/series/{sid}/metadata", json=m, timeout=30).raise_for_status()
+            autores_l = [{"name": n, "role": "writer"} for n in datos.get("guion") or []] + \
+                        [{"name": n, "role": "penciller"} for n in datos.get("dibujo") or []]
+            libros = sorted(komga(f"series/{sid}/books", unpaged="true")["content"], key=lambda b: orden_natural(Path(b["url"]).name))
+            for i, b in enumerate(libros):
+                cb = {"authors": autores_l} if autores_l else {}
+                if i == 0 and str(datos.get("anyo") or "").isdigit():
+                    cb["releaseDate"] = f"{datos['anyo']}-01-01"
+                if cb:
+                    http.patch(f"{KOMGA}/api/v1/books/{b['id']}/metadata", json=cb, timeout=30).raise_for_status()
+        hecho.append("datos")
+    return jsonify({"ok": True, "hecho": hecho})
 
 
 @app.get("/api/portada/<tipo>/<kid>")

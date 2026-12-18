@@ -107,7 +107,7 @@ async function estado() {
   if (r && r.datos) {
     const dd = r.datos;
     e.title = dd.gemini ? `Fichas de datos: ${dd.hechas} hechas, ${dd.n}/${dd.limite} hoy` + (dd.buscando ? ` · buscando ${dd.buscando}` : "") + (dd.error ? ` · último error: ${dd.error}` : "")
-                        : "Sin GEMINI_API_KEY: no se buscan fichas de datos";
+                        : `Fichas de datos (Open Library, AniList…; sin Gemini, sin géneros ni edad): ${dd.hechas} hechas, ${dd.n}/${dd.limite} hoy`;
   }
   if (l.estado === "leyendo") { estado.leyendo = true; tEstado = setTimeout(estado, 2000); }
   else if (estado.leyendo) { estado.leyendo = false; cargarLista(); }
