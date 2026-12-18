@@ -77,6 +77,9 @@ header.portada { background: var(--papel); border-bottom: 1px solid var(--linea)
 .btn.apagado:hover, .btn.apagado:focus-visible { color: var(--tinta); border-color: var(--acento); background: var(--acento-suave);
   box-shadow: 0 2px 10px -4px var(--acento); outline: none; }
 .botones-so .btn { flex: 1 1 180px; justify-content: center; }
+.btn.apagado.activo { color: var(--tinta); border-color: var(--acento); background: var(--acento-suave); }
+.elegir-so { margin: -34px 0 50px; padding: 16px 20px; background: var(--papel); border: 1px solid var(--linea); border-radius: 12px; }
+.elegir-so > div { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 
 /* pasos */
 .barra-sup { background: var(--papel); border-bottom: 1px solid var(--linea); position: sticky; top: 0; z-index: 5; }
@@ -176,8 +179,13 @@ function portada(pestana = "sirve") {
     <div class="botones-so">
       <button class="btn apagado grande" data-so="windows">Windows paso a paso</button>
       <a class="btn apagado grande" href="#/app">Windows App</a>
-      <button class="btn apagado grande" data-so="web">Web paso a paso</button>
+      <button class="btn apagado grande" id="web_so" aria-expanded="false">Web paso a paso</button>
       <a class="btn apagado grande" href="#/comandos">Dame los comandos</a>
+    </div>
+    <div class="elegir-so" id="elegir_so" hidden>
+      <b>¿En qué sistema lo vas a instalar?</b>
+      <div><button class="btn apagado" data-so="webwin">Windows</button>
+        <button class="btn apagado" data-so="web">Linux o Mac (también un servidor)</button></div>
     </div>
   </main>`}
   <footer><div class="ancho">Código: <a href="${REPO}">${REPO.replace("https://", "")}</a></div></footer>`;
@@ -185,9 +193,15 @@ function portada(pestana = "sirve") {
   document.querySelectorAll("[data-so]").forEach(b => b.onclick = () => {
     const bib = document.querySelector("input[name=bib]:checked").value, ver = document.querySelector("input[name=ver]:checked").value;
     localStorage.setItem("eleccion", JSON.stringify({bib, ver}));
-    const so = b.dataset.so === "web" && /Windows/i.test(navigator.userAgent) ? "webwin" : b.dataset.so;
-    location.hash = `#/${so}/${bib}/${ver}/1`;
+    location.hash = `#/${b.dataset.so}/${bib}/${ver}/1`;
   });
+  $("#web_so").onclick = () => {
+    const e = $("#elegir_so"), abrir = e.hidden;
+    e.hidden = !abrir;
+    $("#web_so").setAttribute("aria-expanded", abrir);
+    $("#web_so").classList.toggle("activo", abrir);
+    if (abrir) e.scrollIntoView({behavior: "smooth", block: "nearest"});
+  };
 }
 
 // ------------------------------------------------------------------ capturas (las imágenes de docs/img, en orden de nombre)
@@ -534,7 +548,13 @@ const PASOS_WEB = [
     elegir otra carpeta.</p>
   <div class="nota"><p>El asistente solo funciona desde el propio ordenador. Si no se abre el navegador, entra tú en
     <code>http://localhost:8796</code>.</p>
-    ${c.win ? "<p>Si Windows avisa otra vez «Windows protegió su PC», es lo mismo que en el paso anterior.</p>" : ""}</div>`},
+    ${c.win ? "<p>Si Windows avisa otra vez «Windows protegió su PC», es lo mismo que en el paso anterior.</p>" : ""}</div>
+  ${c.win ? "" : `<h3>En un servidor sin pantalla</h3>
+  <p>Ejecuta el mismo comando en el servidor. Luego, desde tu ordenador, abre un túnel (cambia <code>usuario@servidor</code>
+    por lo que usas para entrar por SSH) y deja esa terminal abierta mientras configuras:</p>
+  ${cod("ssh -N -L 8796:localhost:8796 usuario@servidor")}
+  <p>Ahora abre <code>http://localhost:8796</code> en el navegador de tu ordenador: verás el asistente del servidor. Las
+    carpetas que elijas son las del servidor.</p>`}`},
   {t: "Usarla", h: c => c.win ? `
   <ul>
     <li><b>Abrirla</b>: el acceso directo «Cómics Telegram» del escritorio (o <code>configurar.bat</code>, que abre los Ajustes).</li>
@@ -548,6 +568,11 @@ const PASOS_WEB = [
   <ul>
     <li><b>Abrirla</b>: en Linux, «Cómics Telegram» en el menú de aplicaciones; en cualquier sistema, el mismo comando:
       ${cod("cd ~/comics-telegram && .venv/bin/python abrir.py")}</li>
+    <li><b>En un servidor sin pantalla</b>, el «arrancar sola» del asistente no sirve (es para escritorios). Para la web (Ajustes › Parar la web) y
+      déjala como servicio, que arranca con el servidor:
+      ${cod("cd ~/comics-telegram && mkdir -p ~/.config/systemd/user && sed \"s#%h/comics-telegram#$PWD#g\" envio/comics-envio.service > ~/.config/systemd/user/comics-envio.service && systemctl --user daemon-reload && systemctl --user enable --now comics-envio && sudo loginctl enable-linger $USER")}
+      Para abrirla desde tu ordenador, el mismo túnel del paso anterior (o, si la abriste a la red en el asistente,
+      <code>http://servidor:8796</code>).</li>
     <li><b>Cambiar la configuración o pararla</b>: <b>Ajustes</b>, arriba en la web.</li>
     <li><b>Actualizar</b> (tu configuración, la sesión y los datos no se tocan):
       ${cod("cd ~/comics-telegram && git pull && ./instalar.sh")}</li>
@@ -668,7 +693,7 @@ function pasoPagina(so, bib, ver, n) {
   <div class="barra-sup"><div class="ancho">
     <a class="inicio" href="#/">Komga ⇄ Telegram</a>
     <span class="eleg">${NOMBRES.so[so]} · ${NOMBRES.bib[bib]} · ${NOMBRES.ver[ver]} · <a href="#/">cambiar</a>${so.startsWith("web") ?
-      ` · <a href="#/${so === "web" ? "webwin" : "web"}/${bib}/${ver}/${n}">¿Usas ${so === "web" ? "Windows" : "Linux o Mac"}?</a>` : ""}</span>
+      ` · <a href="#/${so === "web" ? "webwin" : "web"}/${bib}/${ver}/${n}">cambiar a ${so === "web" ? "Windows" : "Linux o Mac"}</a>` : ""}</span>
   </div><div class="progreso"><div style="width:${n / pasos.length * 100}%"></div></div></div>
   <main class="ancho">
     <section class="paso">
