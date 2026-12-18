@@ -1,0 +1,63 @@
+plugins {
+	id 'com.android.application'
+	id 'com.chaquo.python'
+}
+
+android {
+	namespace 'io.github.volteret4.comicstelegram'
+	compileSdk 36
+
+	defaultConfig {
+		applicationId 'io.github.volteret4.comicstelegram'
+		minSdk 26
+		targetSdk 36
+		versionCode((findProperty('ciVersionCode') ?: '1') as Integer)
+		versionName '1.0'
+		setProperty('archivesBaseName', "ComicsTelegram_$versionName")
+		// El móvil es arm64; con -Pemulador también x86_64, para probarla en el emulador
+		ndk {
+			abiFilters 'arm64-v8a'
+			if (project.hasProperty('emulador')) abiFilters 'x86_64'
+		}
+	}
+	buildTypes {
+		release {
+			minifyEnabled false
+			signingConfig signingConfigs.debug
+		}
+	}
+	compileOptions {
+		sourceCompatibility JavaVersion.VERSION_17
+		targetCompatibility JavaVersion.VERSION_17
+	}
+	lint {
+		checkReleaseBuilds false
+	}
+}
+
+chaquopy {
+	defaultConfig {
+		// Pillow para Android solo está hasta 3.13 en el repositorio de Chaquopy
+		version '3.13'
+		if (findProperty('buildPython')) buildPython findProperty('buildPython')
+		pip {
+			// los mismos que requirements.txt, salvo cryptg (no hay para Android: se usa la OpenSSL de Python, android_main.py)
+			install 'flask'
+			install 'requests'
+			install 'pillow'
+			install 'telethon'
+		}
+	}
+	sourceSets {
+		main {
+			// la web es la de siempre (envio/), sin copiarla: lo propio de Android está en src/main/python
+			srcDir '../../envio'
+			exclude '**/.env', '**/__pycache__/**', '**/*.service', '**/*.session*'
+		}
+	}
+}
+
+dependencies {
+	implementation 'androidx.appcompat:appcompat:1.7.1'
+	implementation 'androidx.webkit:webkit:1.14.0'
+}

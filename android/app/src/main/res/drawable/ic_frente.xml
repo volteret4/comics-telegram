@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bocadillo de cómic con el avión de papel de Telegram (zona segura: 21..87) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+	<path android:fillColor="#FFFFFF"
+		android:pathData="M30,30 h48 a6,6 0 0 1 6,6 v28 a6,6 0 0 1 -6,6 h-30 l-12,11 v-11 h-6 a6,6 0 0 1 -6,-6 v-28 a6,6 0 0 1 6,-6 z" />
+	<path android:fillColor="#1E88E5"
+		android:pathData="M37,49 L71,37 L64,64 L55,57 L50,62 L49,54 L63,43 L46,52 Z" />
+</vector>

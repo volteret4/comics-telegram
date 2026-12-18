@@ -25,6 +25,8 @@ import config
 
 SECRETOS = {"TG_API_HASH", "KOMGA_API_KEY", "ENVIO_CLAVE", "GEMINI_API_KEY", "VIGILANTE_BOT_TOKEN", "COMICVINE_API_KEY"}
 LOCALES = {"localhost", "127.0.0.1", "::1"}
+# Donde empieza el explorador de carpetas (en Android, la memoria del móvil: /storage/emulated/0)
+CASA = Path(os.environ.get("COMICS_CASA") or Path.home())
 
 
 def explicar_error(e):
@@ -177,7 +179,7 @@ def montar(app, *, modo_config, tg, reiniciar, parar, con_clave):
         except Exception:           # noqa: BLE001
             ar = {"arranque": False, "acceso": False, "puede_acceso": arranque.sistema() != "mac"}
         return jsonify({
-            "primera_vez": modo_config, "sistema": arranque.sistema(), "casa": str(Path.home()),
+            "primera_vez": modo_config, "sistema": arranque.sistema(), "casa": str(CASA),
             "valores": {k: ("" if k in SECRETOS else x) for k, x in v.items()},
             "tiene": {k: bool(v.get(k)) for k in SECRETOS},
             "cuenta": entrada.cuenta or cuenta_web(), "datos": str(config.DATOS), "datos_defecto": str(config.POR_DEFECTO),
@@ -192,13 +194,18 @@ def montar(app, *, modo_config, tg, reiniciar, parar, con_clave):
             if os.name == "nt":
                 unidades = [f"{u}:\\" for u in string.ascii_uppercase if os.path.isdir(f"{u}:\\")]
                 return jsonify({"ruta": "", "padre": None, "carpetas": [str(Path.home())] + unidades})
-            ruta = str(Path.home())
+            ruta = str(CASA)
         p = Path(os.path.expanduser(ruta))
         if not p.is_dir():
             return jsonify({"error": "Esa carpeta no existe."}), 400
         try:
             hijas = sorted((str(h) for h in p.iterdir() if h.is_dir() and not h.name.startswith((".", "$"))),
                            key=str.casefold)
+        except PermissionError as e:
+            if config.ANDROID:
+                return jsonify({"error": "Android no deja leer esa carpeta: da a la app «acceso a todos los archivos» "
+                                         "(se pregunta al abrirla; o Ajustes de Android › Apps › Cómics Telegram)."}), 400
+            return jsonify({"error": f"No se puede abrir: {e.strerror or e}"}), 400
         except OSError as e:
             return jsonify({"error": f"No se puede abrir: {e.strerror or e}"}), 400
         padre = str(p.parent) if p.parent != p else ("" if os.name == "nt" else None)

@@ -7,6 +7,8 @@ y abre el navegador (salvo al arrancar el ordenador, con --fondo).
 - Linux: ~/.config/autostart/comics-telegram.desktop; el del menú de aplicaciones.
 - Mac: ~/Library/LaunchAgents/com.github.volteret4.comics-telegram.plist; en Mac no se crea acceso directo
   (iniciar.command de la carpeta del programa).
+- Android (la app): un archivo en la carpeta de datos de siempre que lee la app al encender el móvil; sin acceso
+  directo (ya está el icono de la app).
 """
 import os
 import plistlib
@@ -23,6 +25,8 @@ NOMBRE = "Cómics Telegram"
 
 
 def sistema():
+    if config.ANDROID:
+        return "android"
     return "windows" if WIN else "mac" if MAC else "linux"
 
 
@@ -55,6 +59,8 @@ def _desktop(fondo):
 
 # ------------------------------------------------------------------ rutas
 def _ruta_arranque():
+    if config.ANDROID:
+        return config.POR_DEFECTO / "arranque_android"      # lo mira Arranque.java
     if WIN:
         return _carpeta_win("inicio") / f"{NOMBRE}.lnk"
     if MAC:
@@ -63,6 +69,8 @@ def _ruta_arranque():
 
 
 def _ruta_acceso():
+    if config.ANDROID:
+        return None
     if WIN:
         return _carpeta_win("escritorio") / f"{NOMBRE}.lnk"
     if MAC:
@@ -81,7 +89,9 @@ def arranque(si):
         p.unlink(missing_ok=True)
         return
     p.parent.mkdir(parents=True, exist_ok=True)
-    if WIN:
+    if config.ANDROID:
+        p.write_text("1", encoding="utf-8")
+    elif WIN:
         _lnk(p, fondo=True)
     elif MAC:
         # no se carga ahora (la web ya está en marcha): launchd lo lee al entrar la próxima vez

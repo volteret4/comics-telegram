@@ -26,6 +26,7 @@ ANTIGUO = AQUI / ".env"
 EJEMPLO = AQUI / ".env.ejemplo"
 ENTORNO_ORIGINAL = dict(os.environ)              # para reiniciar sin arrastrar lo leído de los archivos
 WIN = os.name == "nt"
+ANDROID = os.environ.get("COMICS_ANDROID") == "1"   # la app de Android (android/), con Chaquopy
 
 
 def _esperar_padre():

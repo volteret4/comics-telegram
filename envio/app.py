@@ -963,6 +963,10 @@ def reiniciar(espera=1.0):
     """Vuelve a arrancar la web (para leer la configuración nueva), después de contestar a la petición."""
     def hacer():
         time.sleep(espera)
+        if config.ANDROID:              # la app vuelve a arrancar el servicio (proceso :web) al verlo caído
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os._exit(0)
         args = [sys.executable, str(AQUI / "app.py")] + sys.argv[1:]
         entorno = dict(config.ENTORNO_ORIGINAL)       # sin lo leído de los archivos: que se lea lo nuevo
         if os.name == "nt":                            # Windows no tiene exec: otro proceso, que espera a este
@@ -982,6 +986,9 @@ def reiniciar(espera=1.0):
 def parar(espera=1.0):
     def hacer():
         time.sleep(espera)
+        if config.ANDROID:              # que la app no la vuelva a arrancar: para el servicio y cierra la ventana
+            from java import jclass
+            jclass("io.github.volteret4.comicstelegram.Servidor").parar()
         os._exit(0)
     threading.Thread(target=hacer, daemon=True).start()
 

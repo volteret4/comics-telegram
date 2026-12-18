@@ -69,11 +69,13 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let INFO, d, paso = 0;
+const ANDROID = () => INFO?.sistema === "android";
+const EQ = () => ANDROID() ? "móvil" : "ordenador";      // el aparato en el que corre la web
 
 async function api(ruta, cuerpo) {
   const op = cuerpo === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json", "X-Comics":"1"}, body:JSON.stringify(cuerpo)};
   const r = await fetch("/api/configurar" + ruta, op);
-  if (r.status === 403) throw new Error("La configuración solo se puede cambiar desde el propio ordenador (http://localhost).");
+  if (r.status === 403) throw new Error(`La configuración solo se puede cambiar desde el propio ${EQ()} (http://localhost).`);
   const j = await r.json().catch(() => ({}));
   if (!r.ok && !j.error) throw new Error("Error " + r.status);
   return j;
@@ -126,7 +128,7 @@ const PASOS = {
   bienvenida: {
     pintar() {
       return `<h2>Bienvenida</h2>
-        <p>Vamos a dejar lista la web que une tu biblioteca de cómics con Telegram. Todo se queda en este ordenador.</p>
+        <p>Vamos a dejar lista la web que une tu biblioteca de cómics con Telegram. Todo se queda en este ${EQ()}.</p>
         <p>Ten a mano:</p><ul><li>Tu teléfono con Telegram (te llegará un código).</li>
         <li>Si usas Komga: su dirección y una clave de API.</li><li>Unos 10 minutos.</li></ul>`;
     }},
@@ -140,8 +142,8 @@ const PASOS = {
   biblio: {
     pintar() {
       return `<h2>¿Dónde tienes tus cómics?</h2>` +
-        opcion("biblio", "carpetas", "En carpetas de este ordenador", "Una carpeta por serie con sus archivos (.cbz, .cbr, .pdf…). Lo más sencillo.") +
-        opcion("biblio", "komga", "En Komga", "Un servidor de cómics Komga, en este ordenador o en otro de casa.");
+        opcion("biblio", "carpetas", `En carpetas de este ${EQ()}`, "Una carpeta por serie con sus archivos (.cbz, .cbr, .pdf…). Lo más sencillo.") +
+        opcion("biblio", "komga", "En Komga", ANDROID() ? "Un servidor de cómics Komga en un ordenador de casa." : "Un servidor de cómics Komga, en este ordenador o en otro de casa.");
     }},
   carpetas: {
     pintar() {
@@ -189,12 +191,12 @@ const PASOS = {
       return true;
     },
     rutas() {
-      $("#rutas_k").innerHTML = `<p style="margin-top:16px">¿Dónde están <b>en este ordenador</b> las carpetas de esas bibliotecas?
+      $("#rutas_k").innerHTML = `<p style="margin-top:16px">¿Dónde están <b>en este ${EQ()}</b> las carpetas de esas bibliotecas?
         ${recibe() ? "Hace falta para bajar desde Telegram: elige al menos una." : "Es opcional: si están aquí, se mandan desde el disco."}</p>` +
         d.komga_libs.map((l, i) => `<div class="fila-r"><span>${esc(l.nombre)} <small class="nota">(${esc(l.raiz)})</small></span>
           <input data-raiz="${esc(l.raiz)}" value="${esc(d.rutas[l.raiz] ?? (l.aqui ? l.raiz : ""))}"><button data-b="${i}">…</button></div>`).join("");
       $("#rutas_k").querySelectorAll("button").forEach(b => b.onclick = async () => {
-        const inp = b.previousElementSibling, r = await elegirCarpeta("¿Dónde está esa carpeta en este ordenador?", inp.value);
+        const inp = b.previousElementSibling, r = await elegirCarpeta(`¿Dónde está esa carpeta en este ${EQ()}?`, inp.value);
         if (r) inp.value = r;
       });
     },
@@ -203,7 +205,7 @@ const PASOS = {
       if (!d.komga_libs && !await this.probar()) return "No se ha podido conectar con Komga.";
       d.rutas = {};
       document.querySelectorAll("#rutas_k input").forEach(i => { if (i.value.trim()) d.rutas[i.dataset.raiz] = i.value.trim(); });
-      if (recibe() && !Object.keys(d.rutas).length) return "Para bajar desde Telegram, di dónde está en este ordenador al menos una carpeta de Komga.";
+      if (recibe() && !Object.keys(d.rutas).length) return `Para bajar desde Telegram, di dónde está en este ${EQ()} al menos una carpeta de Komga.`;
     }
   },
   codigos: {
@@ -240,7 +242,7 @@ const PASOS = {
     dentro(cuenta, antes) {
       d.cuenta = cuenta;
       aviso($("#estado_s"), (antes ? "Ya has entrado como " : "Has entrado como ") + cuenta + " ✓", true);
-      $("#form_s").innerHTML = `<p class="nota">La sesión se guarda en este ordenador: es como tener tu cuenta abierta. La puedes cerrar cuando quieras en Telegram › Ajustes › Dispositivos.</p>
+      $("#form_s").innerHTML = `<p class="nota">La sesión se guarda en este ${EQ()}: es como tener tu cuenta abierta. La puedes cerrar cuando quieras en Telegram › Ajustes › Dispositivos.</p>
         <button id="otra">Entrar con otra cuenta</button>`;
       $("#otra").onclick = () => { d.cuenta = null; $("#adelante").disabled = true; this.telefono(); };
       $("#adelante").disabled = false;
@@ -302,8 +304,8 @@ const PASOS = {
   acceso: {
     pintar() {
       return `<h2>¿Desde dónde la vas a usar?</h2>` +
-        opcion("acceso", "local", "Solo desde este ordenador", "Lo más seguro.") +
-        opcion("acceso", "red", "También desde el móvil u otros aparatos de casa", "Pedirá el usuario y la contraseña que pongas aquí. No la abras a internet.") +
+        opcion("acceso", "local", `Solo desde este ${EQ()}`, "Lo más seguro.") +
+        opcion("acceso", "red", ANDROID() ? "También desde otros aparatos de casa" : "También desde el móvil u otros aparatos de casa", "Pedirá el usuario y la contraseña que pongas aquí. No la abras a internet.") +
         `<div id="cred">` + campo("usuario", "Usuario", "yo") +
         campo("contrasena", "Contraseña", "una que no uses en otro sitio", {tipo: "password", secreto: "ENVIO_CLAVE"}) + `</div>`;
     },
@@ -325,7 +327,7 @@ const PASOS = {
         ${d.datos !== INFO.datos_defecto ? `<button id="defecto_d">La de siempre</button>` : ""}</div>
         <p class="nota">Si la cambias, lo que ya hay se mueve allí. No la pongas en una carpeta compartida ni en la nube: tiene tu sesión de Telegram.</p>
         <label class="check"><input type="checkbox" id="arranque" ${d.arranque ? "checked" : ""}>
-          <span>Arrancar sola al encender el ordenador<small>Se queda funcionando en segundo plano, sin ventanas, para leer Telegram y avisarte.</small></span></label>
+          <span>Arrancar sola al encender el ${EQ()}<small>Se queda funcionando en segundo plano, ${ANDROID() ? "con un aviso fijo en la barra de notificaciones" : "sin ventanas"}, para leer Telegram y avisarte.</small></span></label>
         ${acc ? `<label class="check"><input type="checkbox" id="acceso_directo" ${d.acceso_directo ? "checked" : ""}><span>${acc}<small>Para abrir la web.</small></span></label>` : ""}`;
     },
     montar() {
@@ -344,17 +346,17 @@ const PASOS = {
       return `<h2>Todo listo</h2><ul>
         <li>Vas a usar: <b>${esc(modos)}</b></li><li>Biblioteca: <b>${esc(bib)}</b></li>
         <li>Telegram: <b>${esc(d.cuenta)}</b></li>
-        <li>Acceso: <b>${d.acceso === "red" ? "también desde casa" : "solo este ordenador"}</b></li>
+        <li>Acceso: <b>${d.acceso === "red" ? "también desde casa" : "solo este " + EQ()}</b></li>
         <li>Datos en <code>${esc(d.datos)}</code></li>
-        <li>${d.arranque ? "Arranca sola al encender el ordenador" : "No arranca sola: ábrela con " + (INFO.sistema === "windows" ? "el acceso directo" : "abrir.py")}</li></ul>
+        <li>${d.arranque ? "Arranca sola al encender el " + EQ() : "No arranca sola: ábrela con " + ({windows: "el acceso directo", android: "la app"}[INFO.sistema] || "abrir.py")}</li></ul>
         <p>Al pulsar <b>Guardar</b> la web se reinicia con la configuración nueva (tarda unos segundos).</p>
-        ${INFO.primera_vez ? "" : `<p class="nota" style="margin-top:22px">¿Quieres pararla hasta la próxima vez que enciendas el ordenador? <button id="parar">Parar la web</button></p>`}
+        ${INFO.primera_vez ? "" : `<p class="nota" style="margin-top:22px">¿Quieres pararla hasta la próxima vez que ${ANDROID() ? "abras la app" : "enciendas el ordenador"}? <button id="parar">Parar la web</button></p>`}
         <p id="estado_f"></p>`;
     },
     montar() {
       $("#adelante").textContent = "Guardar";
       if ($("#parar")) $("#parar").onclick = async () => {
-        if (!confirm("¿Parar la web? Para volver a abrirla, usa el acceso directo (o abrir.py).")) return;
+        if (!confirm(ANDROID() ? "¿Parar la web? Para volver, abre la app." : "¿Parar la web? Para volver a abrirla, usa el acceso directo (o abrir.py).")) return;
         await api("/parar", {});
         $("#cuerpo").innerHTML = `<h2>Web parada</h2><p>Ya puedes cerrar esta pestaña.</p>`;
         $("#botones").hidden = true;
@@ -373,7 +375,7 @@ const PASOS = {
         try { const r = await fetch("/api/hola", {cache: "no-store"}); if (r.ok) { location.href = "/"; return; } } catch {}
         await new Promise(r => setTimeout(r, 1000));
       }
-      $("#espera").innerHTML += `<p class="mal-t">Tarda demasiado. Vuelve a abrirla con el acceso directo; si no arranca, mira web.log en la carpeta de datos.</p>`;
+      $("#espera").innerHTML += `<p class="mal-t">Tarda demasiado. ${ANDROID() ? "Cierra la app y vuelve a abrirla" : "Vuelve a abrirla con el acceso directo"}; si no arranca, mira web.log en la carpeta de datos.</p>`;
       return false;
     }
   },

@@ -1,0 +1,56 @@
+name: Compilar APK
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', 'envio/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: android
+    env:
+      DEBUG_KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      # Chaquopy compila con un Python de la misma versión que el de la app (app/build.gradle)
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      # La misma clave debug del arcolinux: sin ella Android no deja actualizar encima de la app instalada.
+      - name: Firma
+        run: |
+          [ -n "$DEBUG_KEYSTORE_B64" ] || { echo "::error::Falta el secreto DEBUG_KEYSTORE_B64 (la firma del arcolinux)"; exit 1; }
+          mkdir -p ~/.android && echo "$DEBUG_KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | sed -n 's/^.*SHA256: //p' | tr -d ': ' | tr A-F a-f > ~/firma.txt
+          cat ~/firma.txt; grep -qE '^[0-9a-f]{64}$' ~/firma.txt || { echo "::error::El secreto DEBUG_KEYSTORE_B64 no es un keystore debug válido"; exit 1; }
+      - name: Compilar
+        run: sh gradlew --no-daemon assembleDebug -PciVersionCode=$VERSION_CODE -PbuildPython="$(which python3)"
+      # Sin la firma del arcolinux los APK no se instalan encima: mejor no publicarlos
+      - name: Comprobar la firma
+        run: |
+          signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          for apk in app/build/outputs/apk/debug/*-debug.apk; do
+            "$signer" verify --print-certs "$apk" | grep -F "$(cat ~/firma.txt)" || { echo "::error::$apk no lleva la firma del arcolinux"; exit 1; }
+          done
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/*-debug.apk "comicstelegram-$VERSION_CODE.apk"
+          gh release create "apk-$VERSION_CODE" "comicstelegram-$VERSION_CODE.apk" --target "$GITHUB_SHA" \
+            --title "Cómics Telegram (Android) $VERSION_CODE" --notes "$(git log -1 --format=%B | grep -vE '^(Co-Authored-By|Claude-Session):')"

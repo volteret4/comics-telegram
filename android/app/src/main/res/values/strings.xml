@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="app_name">Cómics Telegram</string>
+	<string name="canal">Web en marcha</string>
+	<string name="en_marcha">La web está en marcha (envíos, descargas y vigilante)</string>
+	<string name="parar">Parar</string>
+	<string name="arrancando">Arrancando la web…\n\nLa primera vez tarda un poco más.</string>
+	<string name="no_arranca">La web no arranca:\n\n%1$s\n\nÚltimas líneas de web.log:\n\n%2$s</string>
+	<string name="revisa">Revisa la configuración</string>
+	<string name="entrar">Usuario y contraseña de la web</string>
+	<string name="usuario">Usuario</string>
+	<string name="contrasena">Contraseña</string>
+	<string name="archivos_t">Acceso a los archivos</string>
+	<string name="archivos_m">Para usar una biblioteca en carpetas del móvil, o descargar ahí lo que llega por Telegram, Android pide dar a la app «acceso a todos los archivos».\n\nSi tu biblioteca está en Komga y solo envías, no hace falta.</string>
+	<string name="dar_acceso">Dar acceso</string>
+	<string name="ahora_no">Ahora no</string>
+	<string name="bateria_t">Ahorro de batería</string>
+	<string name="bateria_m">Para que el vigilante siga leyendo Telegram con la app cerrada, y los envíos y descargas largos no se corten, deja que el ahorro de batería no la limite.</string>
+	<string name="vale">Vale</string>
+</resources>

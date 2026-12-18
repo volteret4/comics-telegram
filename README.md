@@ -23,6 +23,23 @@ y ábrelo. Es un archivo de texto que se puede leer con el Bloc de notas antes d
 (winget), baja el programa a `%USERPROFILE%\comics-telegram`, prepara lo que necesita y pone la web en marcha.
 Lo demás pasa en el navegador. Volver a abrir el instalador actualiza el programa sin tocar tu configuración.
 
+## App de Android
+
+`android/` es la misma web dentro de una app (Python con [Chaquopy](https://chaquo.com/chaquopy/) y la web en
+pantalla completa): no hace falta ordenador. La web corre como servicio con un aviso fijo («Parar» la para), así que
+el vigilante sigue con la app cerrada; en Ajustes, «Arrancar sola al encender el móvil». La primera vez la app pide
+acceso a todos los archivos (para una biblioteca en carpetas del móvil o para descargar en ella; con Komga y solo
+enviar no hace falta) y que el ahorro de batería no la limite.
+
+- Se instala desde el repositorio F-Droid personal (pepecono, por Tailscale). GitHub Actions (`.github/workflows/apk.yml`)
+  la compila con cada cambio en `android/` o `envio/` y publica `comicstelegram-N.apk` en Releases, firmada con la clave
+  debug del arcolinux (secreto `DEBUG_KEYSTORE_B64`).
+- Compilar a mano: `cd android && ./gradlew assembleDebug -PbuildPython=/ruta/a/python3.13` (Chaquopy necesita un
+  Python 3.13; `-Pemulador` añade x86_64 para el emulador).
+- Diferencias con el ordenador: sin Komga, las portadas de .cbr y .pdf no salen (no hay 7-Zip ni Poppler); con Komga
+  se envía bajando los archivos de Komga, y recibir solo baja a carpetas del móvil (KOMGA_RUTAS a una carpeta que
+  Komga lea, si la hay). Sin `cryptg`: Telethon cifra con la OpenSSL del Python de la app.
+
 ## Asistente en el navegador
 
 `abrir.py` pone la web en marcha en segundo plano (sin ventana) si no lo está y la abre en el navegador. Sin

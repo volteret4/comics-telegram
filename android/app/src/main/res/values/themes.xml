@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<style name="Tema" parent="Theme.AppCompat.DayNight.NoActionBar">
+		<item name="android:windowBackground">@color/fondo</item>
+	</style>
+	<color name="fondo">#FFFFFF</color>
+	<color name="icono_fondo">#1E88E5</color>
+</resources>
