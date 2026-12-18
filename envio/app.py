@@ -11,13 +11,15 @@ Si los nombres de archivo llevan «Volumen N» (o «Vol. N», «Volume N») y ha
 va precedido de la foto de su primer archivo con el pie «Volumen N». Los archivos sin pie, en paquetes de 10
 como máximo y con una pausa entre paquete y paquete (ENVIO_PAUSA segundos, 20 por defecto).
 Se pueden excluir libros (duplicados); la selección, el historial de envíos, las marcas y los destinos quedan en
-~/.local/state/comics_envio/comics.db (SQLite; almacen.py; cada cambio se guarda al momento), junto con la sesión de Telegram (telegram.session,
+la carpeta de datos (config.py; ~/.local/state/comics_envio por defecto), en comics.db (SQLite; almacen.py; cada cambio se guarda al momento), junto con la sesión de Telegram (telegram.session,
 creada con tg_login.py). Los .json de antes se pasan a la base al arrancar y se borran.
 Komga cambia los IDs de una serie y sus libros cuando su carpeta se mueve: marcas, selección e historial guardan
 también el fileHash de los libros y, al arrancar o al cambiar la lista de series, pasan solos a la serie nueva.
 
 El grupo o tema al que se envía se elige en la web; TG_CHAT y TG_TEMA solo dan el primero.
-Variables (.env junto a este archivo): KOMGA_API_KEY, KOMGA_URL, TG_API_ID, TG_API_HASH, TG_CHAT, TG_TEMA,
+Sin configurar, la web solo enseña el asistente de configuración (/configurar, configurar.py), que guarda
+config.env en la carpeta de datos y reinicia la web.
+Variables (config.env en la carpeta de datos, o el .env junto a este archivo): KOMGA_API_KEY, KOMGA_URL, TG_API_ID, TG_API_HASH, TG_CHAT, TG_TEMA,
 KOMGA_RUTAS, KOMGA_WEB (Komga visto desde el navegador; KOMGA_URL), ENVIO_PUERTO (8796), ENVIO_HOST (127.0.0.1; 0.0.0.0 = abierta a la red), ENVIO_USUARIO y ENVIO_CLAVE (basic auth).
 Si escucha solo en 127.0.0.1 (ENVIO_HOST), detrás de un proxy con login (nginx + tinyauth, por ejemplo), no hace
 falta basic auth. Si escucha hacia fuera sin ENVIO_USUARIO y ENVIO_CLAVE, no arranca.
@@ -37,6 +39,8 @@ import os
 import queue
 import re
 import shutil
+import socket
+import subprocess
 import sys
 import threading
 import time
@@ -46,10 +50,11 @@ from pathlib import Path
 
 import requests
 import almacen
+import config
 from flask import Flask, Response, abort, jsonify, redirect, request, send_from_directory
 
 AQUI = Path(__file__).resolve().parent
-ESTADO = Path(os.path.expanduser("~/.local/state/comics_envio"))
+ESTADO = config.DATOS
 CACHE = Path(os.path.expanduser("~/.cache/comics_envio"))
 MAX_PIE = 1024          # límite de Telegram para el pie de una foto (sin Premium)
 ALBUM = 10              # máximo de archivos por álbum
@@ -57,18 +62,8 @@ PAUSA = int(os.environ.get("ENVIO_PAUSA") or "20")   # segundos entre paquetes
 VOLUMEN = re.compile(r"\bvol(?:umen|ume)?\b\.?\s*0*(\d+)", re.I)
 
 
-def cargar_env(ruta):
-    try:
-        for linea in open(ruta, encoding="utf-8"):
-            linea = linea.strip()
-            if linea and not linea.startswith("#") and "=" in linea:
-                k, v = linea.split("=", 1)
-                os.environ.setdefault(k.strip(), v.strip().strip("'\""))
-    except OSError:
-        pass
-
-
-cargar_env(AQUI / ".env")
+config.cargar()
+MODO_CONFIG = not config.configurado(dict(os.environ))     # sin configurar: solo el asistente (/configurar)
 KOMGA = os.environ.get("KOMGA_URL", "http://localhost:25600").rstrip("/")
 KOMGA_KEY = os.environ.get("KOMGA_API_KEY", "")
 KOMGA_WEB = (os.environ.get("KOMGA_WEB") or KOMGA).rstrip("/")   # Komga visto desde el navegador (enlaces de la galería)
@@ -85,7 +80,7 @@ TG_API_ID = int(os.environ.get("TG_API_ID") or 0)
 TG_API_HASH = os.environ.get("TG_API_HASH", "")
 TG_CHAT = os.environ.get("TG_CHAT", "")
 TG_TEMA = os.environ.get("TG_TEMA", "").strip()     # tema del grupo (id o nombre); vacío = General
-SESION = str(ESTADO / "telegram")
+SESION = str(config.SESION)
 # Rutas de Komga -> disco, para mandar los archivos sin descargarlos: "/data=/srv/comics/Comics;/tebeos=..."
 RUTAS = [tuple(x.split("=", 1)) for x in os.environ.get("KOMGA_RUTAS", "").split(";") if "=" in x]
 
@@ -100,7 +95,7 @@ MARCAS = BD.tabla("marcas", cache=True)   # serie -> {"fecha", "como": "manual"|
 # fileHash de los libros (huellas, hashes, excluidos_h), y reenganchar() la pasa a la serie nueva.
 
 CAR = None
-if CARPETAS:
+if CARPETAS and not MODO_CONFIG:
     import carpetas
     CAR = carpetas.Carpetas(CARPETAS, CACHE, BD.tabla("huellas_disco"))
 
@@ -382,11 +377,11 @@ class Telegram:
         try:
             from telethon import TelegramClient
             if not (TG_API_ID and TG_API_HASH):
-                raise RuntimeError("faltan TG_API_ID y TG_API_HASH en el .env")
+                raise RuntimeError("faltan TG_API_ID y TG_API_HASH: abre /configurar")
             self.cliente = TelegramClient(SESION, TG_API_ID, TG_API_HASH)
             await self.cliente.connect()
             if not await self.cliente.is_user_authorized():
-                raise RuntimeError("la sesión no está iniciada: ejecuta tg_login.py")
+                raise RuntimeError("no has entrado en tu cuenta de Telegram: abre /configurar")
             await self.cliente.get_dialogs()          # llena la caché de entidades para usar el id del grupo
             actual = leer_destinos().get("actual")
             if actual:                                # el elegido en la web manda sobre el .env
@@ -598,8 +593,16 @@ def trabajador():
 
 
 # ------------------------------------------------------------------ web
+@app.get("/api/hola")
+def hola():
+    """Para abrir.py: dice que la web está en marcha (sin contraseña, no enseña nada)."""
+    return jsonify({"app": "comics-telegram"})
+
+
 @app.before_request
 def autenticar():
+    if request.path == "/api/hola":
+        return None
     if not (USUARIO and CLAVE):        # solo pasa con SOLO_LOCAL: el login es de tinyauth
         return None
     cab = request.headers.get("Authorization", "")
@@ -623,6 +626,15 @@ def portada():
     if "enviar" not in MODOS:
         return redirect("/recibir")
     return send_from_directory(AQUI / "static", "index.html")
+
+
+@app.before_request
+def sin_configurar():
+    if not MODO_CONFIG or request.path.startswith(("/configurar", "/api/configurar", "/static/", "/api/hola")):
+        return None
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "falta configurar la web: abre /configurar"}), 503
+    return redirect("/configurar")
 
 
 @app.before_request
@@ -892,12 +904,62 @@ def aplicar_en_komga(destino, info):
     return f"Komga: {len(c)} datos de la serie y {n_libros} libros con autores o fecha"
 
 
+def reiniciar(espera=1.0):
+    """Vuelve a arrancar la web (para leer la configuración nueva), después de contestar a la petición."""
+    def hacer():
+        time.sleep(espera)
+        args = [sys.executable, str(AQUI / "app.py")] + sys.argv[1:]
+        entorno = dict(config.ENTORNO_ORIGINAL)       # sin lo leído de los archivos: que se lea lo nuevo
+        if os.name == "nt":                            # Windows no tiene exec: otro proceso, que espera a este
+            entorno["COMICS_ESPERAR"] = str(os.getpid())
+            subprocess.Popen(args, cwd=str(AQUI), env=entorno, stdin=subprocess.DEVNULL,
+                             stdout=sys.stdout if sys.stdout else subprocess.DEVNULL,
+                             stderr=sys.stderr if sys.stderr else subprocess.DEVNULL,
+                             creationflags=0x00000200 | 0x08000000)
+            os._exit(0)
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os.closerange(3, 65536)        # werkzeug deja heredable el socket de la web: que no pase al proceso nuevo
+        os.execve(sys.executable, args, entorno)
+    threading.Thread(target=hacer, daemon=True).start()
+
+
+def parar(espera=1.0):
+    def hacer():
+        time.sleep(espera)
+        os._exit(0)
+    threading.Thread(target=hacer, daemon=True).start()
+
+
+def esperar_puerto():
+    """Al reiniciar, el proceso de antes puede tardar un poco en soltar el puerto."""
+    for _ in range(40):
+        s = socket.socket(socket.AF_INET6 if ":" in HOST else socket.AF_INET)
+        try:
+            if os.name != "nt":
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind((HOST, PUERTO))
+            return
+        except OSError:
+            time.sleep(0.5)
+        finally:
+            s.close()
+
+
 def main():
     global tg
     if not (USUARIO and CLAVE) and not SOLO_LOCAL:
-        sys.exit("Faltan ENVIO_USUARIO y ENVIO_CLAVE en el .env (o ENVIO_HOST=127.0.0.1 detrás de tinyauth)")
+        sys.exit("Faltan ENVIO_USUARIO y ENVIO_CLAVE en la configuración (o ENVIO_HOST=127.0.0.1 detrás de tinyauth)")
+    import configurar
+    configurar.montar(app, modo_config=MODO_CONFIG, tg=lambda: tg, reiniciar=reiniciar, parar=parar,
+                      con_clave=bool(USUARIO and CLAVE))
+    if MODO_CONFIG:
+        print(f"Sin configurar: abre http://localhost:{PUERTO}/configurar", flush=True)
+        esperar_puerto()
+        app.run(host=HOST, port=PUERTO, threaded=True)
+        return
     if not KOMGA_KEY and not CAR:
-        sys.exit("Falta KOMGA_API_KEY en el .env (o CARPETAS, para usar carpetas sin Komga)")
+        sys.exit("Falta KOMGA_API_KEY en la configuración (o CARPETAS, para usar carpetas sin Komga): abre /configurar")
     if CAR:
         print("Sin Komga: bibliotecas en", ", ".join(f"{l['name']}={l['root']}" for l in CAR.libs),
               "· herramientas:", ", ".join(h for h, r in CAR.herramientas.items() if r) or "ninguna", flush=True)
@@ -909,6 +971,7 @@ def main():
     import recibir
     recibir.montar(app, tg=lambda: tg, bd=BD, estado=ESTADO, cache=CACHE, bibliotecas=bibliotecas_locales,
                    escanear=escanear_biblioteca, series_komga=titulos_komga, aplicar_komga=aplicar_en_komga)
+    esperar_puerto()
     app.run(host=HOST, port=PUERTO, threaded=True)
 
 

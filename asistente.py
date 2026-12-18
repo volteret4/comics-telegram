@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Asistente de configuración de Komga ⇄ Telegram, con ventanas y paso a paso.
 
-Pregunta lo necesario (con explicación y ejemplos), inicia la sesión de Telegram, escribe envio/.env y, en
-Windows, crea un acceso directo en el escritorio. Se puede volver a abrir para cambiar la configuración: parte
-de lo que ya hay en envio/.env.
+Lo normal ahora es el asistente de la web (abrir.py la primera vez, o /configurar); este, con ventanas de Tk,
+queda como alternativa. Pregunta lo necesario (con explicación y ejemplos), inicia la sesión de Telegram, guarda
+config.env en la carpeta de datos y, en Windows, crea un acceso directo en el escritorio. Se puede volver a abrir
+para cambiar la configuración: parte de lo que ya hay guardado.
 
     Windows: configurar.bat   ·   Linux o Mac: .venv/bin/python asistente.py
 """
@@ -19,46 +20,16 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 AQUI = Path(__file__).resolve().parent
-ENV = AQUI / "envio" / ".env"
-EJEMPLO = AQUI / "envio" / ".env.ejemplo"
-ESTADO = Path(os.path.expanduser("~/.local/state/comics_envio"))
-SESION = ESTADO / "telegram"
+sys.path.insert(0, str(AQUI / "envio"))
+import config  # noqa: E402
+
+ESTADO = config.DATOS
+SESION = config.SESION
 WIN = os.name == "nt"
 TITULO = "Cómics ⇄ Telegram · Asistente"
 
 
-# ------------------------------------------------------------------ .env
-def leer_env(p):
-    d = {}
-    if p.exists():
-        for linea in p.read_text(encoding="utf-8").splitlines():
-            if "=" in linea and not linea.lstrip().startswith("#"):
-                k, v = linea.split("=", 1)
-                d[k.strip()] = v.strip().strip("'\"")
-    return d
-
-
-def escribir_env(valores):
-    """Sobre la plantilla (.env.ejemplo, con sus comentarios): lo nuevo, si no lo que ya había, si no el ejemplo."""
-    antes = leer_env(ENV)
-    plantilla = EJEMPLO.read_text(encoding="utf-8").splitlines() if EJEMPLO.exists() else []
-    vistos, out = set(), []
-    for linea in plantilla:
-        m = re.match(r"^([A-Z_][A-Z0-9_]*)=(.*)$", linea)
-        if m:
-            k = m.group(1)
-            vistos.add(k)
-            out.append(f"{k}={valores.get(k, antes.get(k, m.group(2)))}")
-        else:
-            out.append(linea)
-    for k, v in {**antes, **valores}.items():
-        if k not in vistos:
-            out.append(f"{k}={v}")
-    ENV.write_text("\n".join(out) + "\n", encoding="utf-8")
-    try:
-        os.chmod(ENV, 0o600)
-    except OSError:
-        pass
+escribir_env = config.guardar
 
 
 # ------------------------------------------------------------------ Telegram (en su propio hilo con asyncio)
@@ -131,7 +102,7 @@ class Asistente:
     def __init__(self, raiz):
         self.raiz = raiz
         self.tg = Telegram()
-        self.v = leer_env(ENV)
+        self.v = config.valores()
         self.datos = {
             "modos": tk.StringVar(value={"enviar": "enviar", "recibir": "recibir"}.get(self.v.get("MODOS", ""), "ambas")),
             "biblio": tk.StringVar(value="komga" if self.v.get("KOMGA_API_KEY") and not self.v.get("CARPETAS") else "carpetas"),
@@ -266,7 +237,7 @@ class Asistente:
         self.texto("•  Tu teléfono con Telegram (te llegará un código).\n"
                    "•  Si usas Komga: su dirección y una clave de API (en Komga: menú de tu cuenta › Claves de API).\n"
                    "•  Unos 10 minutos.")
-        if ENV.exists():
+        if config.configurado():
             self.texto("Ya hay una configuración guardada: los campos vienen rellenos con ella. Cambia solo lo que quieras.",
                        "Nota.TLabel")
 

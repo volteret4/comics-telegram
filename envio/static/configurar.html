@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cómics ⇄ Telegram · Configuración</title>
+<link rel="stylesheet" href="/static/estilo.css">
+<style>
+  #asistente { max-width:720px; margin:28px auto 60px; padding:0 18px; }
+  .tarjeta { background:var(--panel); border:1px solid var(--borde); border-radius:var(--r); box-shadow:var(--sombra); padding:26px 28px; }
+  .pasos { display:flex; gap:4px; margin-bottom:14px; }
+  .pasos i { flex:1; height:4px; border-radius:2px; background:var(--borde); }
+  .pasos i.hecho { background:var(--ac); }
+  h2 { margin:0 0 14px; font-size:21px; letter-spacing:-.01em; }
+  p { margin:0 0 12px; }
+  .nota { color:var(--mute); font-size:14px; }
+  .ok-t { color:var(--ok); font-weight:600; } .mal-t { color:var(--err); font-weight:600; }
+  .campo { margin:12px 0; } .campo label { display:block; font-weight:600; margin-bottom:4px; }
+  .campo input[type=text], .campo input[type=password], .campo input[type=tel] { width:100%; padding:9px 11px; font:inherit;
+    border:1px solid var(--borde); border-radius:var(--r-peq); background:var(--panel2); color:var(--tx); }
+  .campo small { display:block; color:var(--mute); margin-top:3px; }
+  .opcion { display:flex; gap:12px; align-items:flex-start; padding:12px 14px; border:1px solid var(--borde); border-radius:var(--r-peq);
+    margin:8px 0; cursor:pointer; background:var(--panel2); }
+  .opcion:has(input:checked) { border-color:var(--ac); background:var(--ac-suave); }
+  .opcion input { margin-top:4px; } .opcion b { display:block; } .opcion span { color:var(--mute); font-size:14px; }
+  .botones { display:flex; justify-content:space-between; gap:10px; margin-top:24px; }
+  .lista-c { list-style:none; padding:0; margin:10px 0; } .lista-c li { display:flex; gap:8px; align-items:center; padding:7px 0; border-bottom:1px solid var(--borde); }
+  .lista-c li code, .ruta { flex:1; word-break:break-all; font-size:14px; }
+  .lista-c input { width:150px; padding:6px 8px; font:inherit; border:1px solid var(--borde); border-radius:6px; background:var(--panel2); color:var(--tx); }
+  .fila-r { display:flex; gap:8px; align-items:center; margin:6px 0; } .fila-r span { width:40%; font-size:14px; }
+  .fila-r input { flex:1; padding:7px 9px; font:inherit; border:1px solid var(--borde); border-radius:6px; background:var(--panel2); color:var(--tx); }
+  dialog { border:1px solid var(--borde); border-radius:var(--r); background:var(--panel); color:var(--tx); width:min(640px, 94vw); padding:18px; box-shadow:var(--sombra-alta); }
+  dialog::backdrop { background:rgba(0,0,0,.4); }
+  #exp_lista { max-height:50vh; overflow:auto; border:1px solid var(--borde); border-radius:var(--r-peq); margin:10px 0; }
+  #exp_lista div { padding:7px 10px; cursor:pointer; border-bottom:1px solid var(--borde); }
+  #exp_lista div:hover { background:var(--ac-suave); }
+  ol li { margin:4px 0; }
+  .check { display:flex; gap:10px; align-items:flex-start; margin:10px 0; } .check span small { display:block; color:var(--mute); }
+  #espera { text-align:center; padding:30px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cómics ⇄ Telegram</h1>
+  <nav class="paginas" id="nav" hidden><a href="/">Enviar</a><a href="/recibir">Recibir</a><a href="/galeria">Galería</a><a href="/configurar" class="aqui">Ajustes</a></nav>
+</header>
+<div id="asistente">
+  <div class="pasos" id="pasos"></div>
+  <div class="tarjeta">
+    <div id="cuerpo"><p>Cargando…</p></div>
+    <div class="botones" id="botones">
+      <button id="atras">← Atrás</button>
+      <button id="adelante" class="pri">Siguiente →</button>
+    </div>
+  </div>
+</div>
+
+<dialog id="explorador">
+  <b id="exp_titulo">Elige una carpeta</b>
+  <div class="fila-r" style="margin-top:10px"><input id="exp_ruta" type="text" spellcheck="false"><button id="exp_ir">Ir</button></div>
+  <div id="exp_lista"></div>
+  <div class="botones" style="margin-top:8px">
+    <button id="exp_cancelar">Cancelar</button>
+    <span><button id="exp_subir">↑ Subir</button> <button id="exp_elegir" class="pri">Elegir esta carpeta</button></span>
+  </div>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let INFO, d, paso = 0;
+
+async function api(ruta, cuerpo) {
+  const op = cuerpo === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json", "X-Comics":"1"}, body:JSON.stringify(cuerpo)};
+  const r = await fetch("/api/configurar" + ruta, op);
+  if (r.status === 403) throw new Error("La configuración solo se puede cambiar desde el propio ordenador (http://localhost).");
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok && !j.error) throw new Error("Error " + r.status);
+  return j;
+}
+
+// ---------------------------------------------------------------- piezas
+function campo(id, etiqueta, ejemplo = "", {tipo = "text", secreto = null} = {}) {
+  const guardado = secreto && INFO.tiene[secreto] ? "guardada: déjalo vacío para no cambiarla" : ejemplo;
+  return `<div class="campo"><label for="${id}">${etiqueta}</label>
+    <input id="${id}" type="${tipo}" value="${esc(d[id] ?? "")}" placeholder="${esc(guardado)}" autocomplete="off" spellcheck="false">
+    ${ejemplo && secreto && INFO.tiene[secreto] ? `<small>${esc(ejemplo)}</small>` : ""}</div>`;
+}
+function opcion(nombre, valor, titulo, nota) {
+  return `<label class="opcion"><input type="radio" name="${nombre}" value="${valor}" ${d[nombre] === valor ? "checked" : ""}>
+    <div><b>${titulo}</b><span>${nota}</span></div></label>`;
+}
+function leerCampos() {
+  document.querySelectorAll("#cuerpo input[type=text], #cuerpo input[type=password], #cuerpo input[type=tel]").forEach(i => { if (i.id) d[i.id] = i.value.trim(); });
+  document.querySelectorAll("#cuerpo input[type=radio]:checked").forEach(i => d[i.name] = i.value);
+  document.querySelectorAll("#cuerpo input[type=checkbox]").forEach(i => d[i.id] = i.checked);
+}
+const recibe = () => d.modos !== "enviar";
+const aviso = (el, txt, ok) => { el.className = ok === undefined ? "nota" : ok ? "ok-t" : "mal-t"; el.textContent = txt; };
+
+// ---------------------------------------------------------------- explorador de carpetas
+let expResolver;
+async function explorar(ruta) {
+  const j = await api("/carpetas?ruta=" + encodeURIComponent(ruta || "")).catch(e => ({error: e.message}));
+  if (j.error) { alert(j.error); return; }
+  $("#exp_ruta").value = j.ruta;
+  $("#exp_subir").disabled = j.padre === null;
+  $("#exp_subir").onclick = () => explorar(j.padre);
+  $("#exp_lista").innerHTML = j.carpetas.length ? j.carpetas.map(c => `<div data-r="${esc(c)}">📁 ${esc(j.ruta ? c.replace(/[\\/]+$/, "").split(/[\\/]/).pop() : c)}</div>`).join("")
+    : `<p class="nota" style="padding:10px">No hay carpetas dentro.</p>`;
+  $("#exp_lista").querySelectorAll("div").forEach(x => x.onclick = () => explorar(x.dataset.r));
+}
+function elegirCarpeta(titulo, desde) {
+  $("#exp_titulo").textContent = titulo;
+  $("#explorador").showModal();
+  explorar(desde || "");
+  return new Promise(res => expResolver = res);
+}
+$("#exp_ir").onclick = () => explorar($("#exp_ruta").value);
+$("#exp_ruta").onkeydown = e => { if (e.key === "Enter") explorar($("#exp_ruta").value); };
+$("#exp_cancelar").onclick = () => { $("#explorador").close(); expResolver(null); };
+$("#exp_elegir").onclick = () => { const r = $("#exp_ruta").value.trim(); if (!r) return; $("#explorador").close(); expResolver(r); };
+
+// ---------------------------------------------------------------- pasos
+const PASOS = {
+  bienvenida: {
+    pintar() {
+      return `<h2>Bienvenida</h2>
+        <p>Vamos a dejar lista la web que une tu biblioteca de cómics con Telegram. Todo se queda en este ordenador.</p>
+        <p>Ten a mano:</p><ul><li>Tu teléfono con Telegram (te llegará un código).</li>
+        <li>Si usas Komga: su dirección y una clave de API.</li><li>Unos 10 minutos.</li></ul>`;
+    }},
+  que: {
+    pintar() {
+      return `<h2>¿Qué quieres usar?</h2>` +
+        opcion("modos", "enviar", "Cómic → Telegram", "Mandar series de tu biblioteca a un grupo, canal o tema de Telegram.") +
+        opcion("modos", "recibir", "Telegram → Cómic", "Descargar a tu biblioteca los cómics que llegan a canales de Telegram, y avisarte de los que sigues.") +
+        opcion("modos", "ambas", "Las dos", "Puedes usar cada una cuando quieras.");
+    }},
+  biblio: {
+    pintar() {
+      return `<h2>¿Dónde tienes tus cómics?</h2>` +
+        opcion("biblio", "carpetas", "En carpetas de este ordenador", "Una carpeta por serie con sus archivos (.cbz, .cbr, .pdf…). Lo más sencillo.") +
+        opcion("biblio", "komga", "En Komga", "Un servidor de cómics Komga, en este ordenador o en otro de casa.");
+    }},
+  carpetas: {
+    pintar() {
+      return `<h2>Tus carpetas de cómics</h2>
+        <p>Añade la carpeta (o carpetas) donde guardas los cómics. Cada una es una biblioteca y, dentro, cada carpeta es una serie.</p>
+        <ul class="lista-c" id="lista_c"></ul><button id="anadir">+ Añadir carpeta…</button>
+        ${recibe() ? `<p class="nota" style="margin-top:14px">Lo que bajes de Telegram irá a una subcarpeta «Telegram» de la biblioteca que elijas.</p>` : ""}`;
+    },
+    montar() {
+      const pintar = () => {
+        $("#lista_c").innerHTML = d.carpetas.map(([n, r], i) => `<li><input data-i="${i}" value="${esc(n)}" title="Nombre de la biblioteca">
+          <code>${esc(r)}</code><button data-q="${i}" title="Quitar">✕</button></li>`).join("") || `<li class="nota">Aún no hay ninguna.</li>`;
+        $("#lista_c").querySelectorAll("input").forEach(x => x.oninput = () => d.carpetas[x.dataset.i][0] = x.value);
+        $("#lista_c").querySelectorAll("button").forEach(x => x.onclick = () => { d.carpetas.splice(x.dataset.q, 1); pintar(); });
+      };
+      pintar();
+      $("#anadir").onclick = async () => {
+        const r = await elegirCarpeta("Elige una carpeta de cómics");
+        if (!r) return;
+        d.carpetas.push([r.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "Cómics", r]);
+        pintar();
+      };
+    },
+    ok() { if (!d.carpetas.length) return "Añade al menos una carpeta con tus cómics."; }
+  },
+  komga: {
+    pintar() {
+      return `<h2>Conectar con Komga</h2>` +
+        campo("komga_url", "Dirección", "http://localhost:25600 · http://192.168.1.50:25600") +
+        campo("komga_key", "Clave de API", "En Komga: menú de tu cuenta › Claves de API › crear", {tipo: "password", secreto: "KOMGA_API_KEY"}) +
+        `<button id="probar_k">Probar la conexión</button> <span id="estado_k"></span><div id="rutas_k"></div>`;
+    },
+    montar() {
+      $("#probar_k").onclick = () => this.probar();
+      if (d.komga_libs) this.rutas();
+    },
+    async probar() {
+      leerCampos();
+      aviso($("#estado_k"), "Probando…");
+      const j = await api("/komga", {url: d.komga_url, key: d.komga_key});
+      if (j.error) { aviso($("#estado_k"), j.error, false); return false; }
+      d.komga_libs = j.bibliotecas;
+      aviso($("#estado_k"), "Conectado ✓", true);
+      this.rutas();
+      return true;
+    },
+    rutas() {
+      $("#rutas_k").innerHTML = `<p style="margin-top:16px">¿Dónde están <b>en este ordenador</b> las carpetas de esas bibliotecas?
+        ${recibe() ? "Hace falta para bajar desde Telegram: elige al menos una." : "Es opcional: si están aquí, se mandan desde el disco."}</p>` +
+        d.komga_libs.map((l, i) => `<div class="fila-r"><span>${esc(l.nombre)} <small class="nota">(${esc(l.raiz)})</small></span>
+          <input data-raiz="${esc(l.raiz)}" value="${esc(d.rutas[l.raiz] ?? (l.aqui ? l.raiz : ""))}"><button data-b="${i}">…</button></div>`).join("");
+      $("#rutas_k").querySelectorAll("button").forEach(b => b.onclick = async () => {
+        const inp = b.previousElementSibling, r = await elegirCarpeta("¿Dónde está esa carpeta en este ordenador?", inp.value);
+        if (r) inp.value = r;
+      });
+    },
+    async ok() {
+      leerCampos();
+      if (!d.komga_libs && !await this.probar()) return "No se ha podido conectar con Komga.";
+      d.rutas = {};
+      document.querySelectorAll("#rutas_k input").forEach(i => { if (i.value.trim()) d.rutas[i.dataset.raiz] = i.value.trim(); });
+      if (recibe() && !Object.keys(d.rutas).length) return "Para bajar desde Telegram, di dónde está en este ordenador al menos una carpeta de Komga.";
+    }
+  },
+  codigos: {
+    pintar() {
+      return `<h2>Códigos de Telegram</h2>
+        <p>Para usar tu cuenta desde un programa, Telegram da dos códigos. Es gratis y se hace una vez:</p>
+        <ol><li>Abre <a href="https://my.telegram.org" target="_blank" rel="noopener">my.telegram.org</a> y entra con tu teléfono (el código llega a la app de Telegram).</li>
+        <li>Pulsa «API development tools».</li>
+        <li>Rellena «App title» y «Short name» con lo que quieras (por ejemplo «Mis comics» y «miscomics»); plataforma, «Desktop».</li>
+        <li>Copia aquí «App api_id» y «App api_hash».</li></ol>` +
+        campo("api_id", "api_id", "1234567 (solo números)") +
+        campo("api_hash", "api_hash", "32 letras y números", {tipo: "password", secreto: "TG_API_HASH"}) +
+        `<p class="nota">El api_hash es privado, como una contraseña.</p>`;
+    },
+    async ok() {
+      leerCampos();
+      if (!/^\d{3,12}$/.test(d.api_id)) return "El api_id son solo números (por ejemplo 1234567).";
+      if (!(d.api_hash || INFO.tiene.TG_API_HASH)) return "Falta el api_hash.";
+      if (d.api_hash && !/^[0-9a-fA-F]{32}$/.test(d.api_hash)) return "El api_hash tiene 32 caracteres: letras de la a a la f y números.";
+    }
+  },
+  sesion: {
+    pintar() {
+      return `<h2>Entrar en tu cuenta de Telegram</h2><p id="estado_s" class="nota">Comprobando…</p><div id="form_s"></div>`;
+    },
+    async montar() {
+      $("#adelante").disabled = !d.cuenta;
+      if (d.cuenta) return this.dentro(d.cuenta, true);
+      const j = await api("/codigos", {api_id: d.api_id, api_hash: d.api_hash});
+      if (j.error) return aviso($("#estado_s"), j.error, false);
+      if (j.cuenta) return this.dentro(j.cuenta, true);
+      this.telefono();
+    },
+    dentro(cuenta, antes) {
+      d.cuenta = cuenta;
+      aviso($("#estado_s"), (antes ? "Ya has entrado como " : "Has entrado como ") + cuenta + " ✓", true);
+      $("#form_s").innerHTML = `<p class="nota">La sesión se guarda en este ordenador: es como tener tu cuenta abierta. La puedes cerrar cuando quieras en Telegram › Ajustes › Dispositivos.</p>
+        <button id="otra">Entrar con otra cuenta</button>`;
+      $("#otra").onclick = () => { d.cuenta = null; $("#adelante").disabled = true; this.telefono(); };
+      $("#adelante").disabled = false;
+    },
+    telefono() {
+      aviso($("#estado_s"), "Escribe tu teléfono con el prefijo del país y pulsa «Enviarme el código».");
+      $("#form_s").innerHTML = `<div class="fila-r"><input id="telefono" type="tel" placeholder="+34600111222" value="${esc(d.telefono || "")}"><button id="pedir" class="pri">Enviarme el código</button></div><div id="mas_s"></div>`;
+      $("#telefono").focus();
+      $("#pedir").onclick = async () => {
+        d.telefono = $("#telefono").value.trim();
+        $("#pedir").disabled = true;
+        aviso($("#estado_s"), "Pidiendo el código…");
+        const j = await api("/telegram/codigo", {api_id: d.api_id, api_hash: d.api_hash, telefono: d.telefono}).catch(e => ({error: e.message}));
+        $("#pedir").disabled = false;
+        if (j.error) return aviso($("#estado_s"), j.error, false);
+        aviso($("#estado_s"), "Te ha llegado un código a la app de Telegram (no por SMS). Escríbelo:");
+        this.pedir("codigo", "12345", "text");
+      };
+    },
+    pedir(que, ej, tipo) {
+      $("#mas_s").innerHTML = `<div class="fila-r"><input id="${que}" type="${tipo}" placeholder="${ej}" autocomplete="off"><button id="entrar" class="pri">Entrar</button></div>`;
+      $("#" + que).focus();
+      const ir = async () => {
+        aviso($("#estado_s"), "Entrando…");
+        const j = await api("/telegram/entrar", {[que]: $("#" + que).value}).catch(e => ({error: e.message}));
+        if (j.error) return aviso($("#estado_s"), j.error, false);
+        if (j.clave) { aviso($("#estado_s"), "Tu cuenta tiene verificación en dos pasos: escribe tu contraseña de Telegram."); return this.pedir("clave", "", "password"); }
+        this.dentro(j.cuenta, false);
+      };
+      $("#entrar").onclick = ir;
+      $("#" + que).onkeydown = e => { if (e.key === "Enter") ir(); };
+    },
+    ok() { if (!d.cuenta) return "Entra primero en tu cuenta de Telegram."; }
+  },
+  extras: {
+    pintar() {
+      return `<h2>Extras (opcionales)</h2>
+        <p>Fichas de cada obra (género, edad, autores…): una clave gratuita de
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Sin ella todo funciona, sin fichas.</p>` +
+        campo("gemini", "Clave de Gemini", "AIza… (vacío si no quieres)", {tipo: "password", secreto: "GEMINI_API_KEY"}) +
+        `<hr style="border:0;border-top:1px solid var(--borde);margin:18px 0">
+        <p>Avisos que suenan cuando llega una serie que vigilas: un bot tuyo. En Telegram abre
+        <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a>, escribe /newbot y te da un «token».
+        Sin bot, los avisos van a tus «Mensajes guardados».</p>` +
+        campo("bot", "Token del bot", "123456789:AAH… (vacío si no quieres)", {tipo: "password", secreto: "VIGILANTE_BOT_TOKEN"}) +
+        `<button id="probar_b">Probar el bot</button> <span id="estado_b"></span>`;
+    },
+    montar() {
+      $("#probar_b").onclick = async () => {
+        leerCampos();
+        const j = await api("/bot", {token: d.bot});
+        if (j.error) return aviso($("#estado_b"), j.error, false);
+        if (j.nota) return aviso($("#estado_b"), j.nota);
+        aviso($("#estado_b"), `Bot @${j.bot} ✓ Ábrelo en Telegram y pulsa «Iniciar».`, true);
+        window.open("https://t.me/" + j.bot, "_blank", "noopener");
+      };
+    }
+  },
+  acceso: {
+    pintar() {
+      return `<h2>¿Desde dónde la vas a usar?</h2>` +
+        opcion("acceso", "local", "Solo desde este ordenador", "Lo más seguro.") +
+        opcion("acceso", "red", "También desde el móvil u otros aparatos de casa", "Pedirá el usuario y la contraseña que pongas aquí. No la abras a internet.") +
+        `<div id="cred">` + campo("usuario", "Usuario", "yo") +
+        campo("contrasena", "Contraseña", "una que no uses en otro sitio", {tipo: "password", secreto: "ENVIO_CLAVE"}) + `</div>`;
+    },
+    montar() {
+      const ver = () => $("#cred").hidden = document.querySelector("input[name=acceso]:checked")?.value !== "red";
+      document.querySelectorAll("input[name=acceso]").forEach(i => i.onchange = ver);
+      ver();
+    },
+    ok() {
+      if (d.acceso === "red" && !(d.usuario && (d.contrasena || INFO.tiene.ENVIO_CLAVE))) return "Para usarla desde otros aparatos, pon un usuario y una contraseña.";
+    }
+  },
+  datos: {
+    pintar() {
+      const sis = INFO.sistema, acc = {windows: "Un acceso directo «Cómics Telegram» en el escritorio", linux: "«Cómics Telegram» en el menú de aplicaciones"}[sis];
+      return `<h2>Dónde se guarda y cómo arranca</h2>
+        <p><b>Carpeta de datos</b>: tu configuración (con las claves), la sesión de Telegram y lo que la web recuerda.</p>
+        <div class="fila-r"><code class="ruta" id="ruta_d">${esc(d.datos)}</code><button id="cambiar_d">Cambiar…</button>
+        ${d.datos !== INFO.datos_defecto ? `<button id="defecto_d">La de siempre</button>` : ""}</div>
+        <p class="nota">Si la cambias, lo que ya hay se mueve allí. No la pongas en una carpeta compartida ni en la nube: tiene tu sesión de Telegram.</p>
+        <label class="check"><input type="checkbox" id="arranque" ${d.arranque ? "checked" : ""}>
+          <span>Arrancar sola al encender el ordenador<small>Se queda funcionando en segundo plano, sin ventanas, para leer Telegram y avisarte.</small></span></label>
+        ${acc ? `<label class="check"><input type="checkbox" id="acceso_directo" ${d.acceso_directo ? "checked" : ""}><span>${acc}<small>Para abrir la web.</small></span></label>` : ""}`;
+    },
+    montar() {
+      $("#cambiar_d").onclick = async () => {
+        leerCampos();
+        const r = await elegirCarpeta("¿Dónde guardo los datos?", d.datos);
+        if (r) { d.datos = r; mostrar(); }
+      };
+      if ($("#defecto_d")) $("#defecto_d").onclick = () => { leerCampos(); d.datos = INFO.datos_defecto; mostrar(); };
+    }
+  },
+  final: {
+    pintar() {
+      const modos = {enviar: "Cómic → Telegram", recibir: "Telegram → Cómic", ambas: "las dos"}[d.modos];
+      const bib = d.biblio === "carpetas" ? "carpetas (" + d.carpetas.map(c => c[0]).join(", ") + ")" : "Komga (" + d.komga_url + ")";
+      return `<h2>Todo listo</h2><ul>
+        <li>Vas a usar: <b>${esc(modos)}</b></li><li>Biblioteca: <b>${esc(bib)}</b></li>
+        <li>Telegram: <b>${esc(d.cuenta)}</b></li>
+        <li>Acceso: <b>${d.acceso === "red" ? "también desde casa" : "solo este ordenador"}</b></li>
+        <li>Datos en <code>${esc(d.datos)}</code></li>
+        <li>${d.arranque ? "Arranca sola al encender el ordenador" : "No arranca sola: ábrela con " + (INFO.sistema === "windows" ? "el acceso directo" : "abrir.py")}</li></ul>
+        <p>Al pulsar <b>Guardar</b> la web se reinicia con la configuración nueva (tarda unos segundos).</p>
+        ${INFO.primera_vez ? "" : `<p class="nota" style="margin-top:22px">¿Quieres pararla hasta la próxima vez que enciendas el ordenador? <button id="parar">Parar la web</button></p>`}
+        <p id="estado_f"></p>`;
+    },
+    montar() {
+      $("#adelante").textContent = "Guardar";
+      if ($("#parar")) $("#parar").onclick = async () => {
+        if (!confirm("¿Parar la web? Para volver a abrirla, usa el acceso directo (o abrir.py).")) return;
+        await api("/parar", {});
+        $("#cuerpo").innerHTML = `<h2>Web parada</h2><p>Ya puedes cerrar esta pestaña.</p>`;
+        $("#botones").hidden = true;
+      };
+    },
+    async ok() {
+      aviso($("#estado_f"), "Guardando…");
+      const j = await api("/guardar", d).catch(e => ({error: e.message}));
+      if (j.error) return j.error;
+      $("#botones").hidden = true;
+      $("#cuerpo").innerHTML = `<div id="espera"><h2>Guardado ✓</h2>
+        ${(j.avisos || []).map(a => `<p class="mal-t">${esc(a)}</p>`).join("")}
+        <p>Reiniciando la web…</p></div>`;
+      await new Promise(r => setTimeout(r, (j.avisos || []).length ? 6000 : 2500));
+      for (let i = 0; i < 90; i++) {
+        try { const r = await fetch("/api/hola", {cache: "no-store"}); if (r.ok) { location.href = "/"; return; } } catch {}
+        await new Promise(r => setTimeout(r, 1000));
+      }
+      $("#espera").innerHTML += `<p class="mal-t">Tarda demasiado. Vuelve a abrirla con el acceso directo; si no arranca, mira web.log en la carpeta de datos.</p>`;
+      return false;
+    }
+  },
+};
+
+function lista() {
+  const l = INFO.primera_vez ? ["bienvenida"] : [];
+  l.push("que", "biblio", d.biblio === "komga" ? "komga" : "carpetas", "codigos", "sesion");
+  if (recibe()) l.push("extras");
+  l.push("acceso", "datos", "final");
+  return l;
+}
+
+function mostrar() {
+  const l = lista(), p = PASOS[l[paso]];
+  $("#pasos").innerHTML = l.map((_, i) => `<i class="${i <= paso ? "hecho" : ""}"></i>`).join("");
+  $("#cuerpo").innerHTML = p.pintar();
+  $("#atras").style.visibility = paso ? "visible" : "hidden";
+  $("#adelante").textContent = "Siguiente →";
+  $("#adelante").disabled = false;
+  p.montar?.call(p);
+}
+
+$("#atras").onclick = () => { leerCampos(); if (paso) { paso--; mostrar(); } };
+$("#adelante").onclick = async () => {
+  leerCampos();
+  const l = lista(), p = PASOS[l[paso]];
+  $("#adelante").disabled = true;
+  let r;
+  try { r = await p.ok?.call(p); } catch (e) { r = e.message; }
+  $("#adelante").disabled = false;
+  if (r === false) return;
+  if (r) { alert(r); return; }
+  if (paso < l.length - 1) { paso++; mostrar(); scrollTo(0, 0); }
+};
+
+(async () => {
+  try { INFO = await api(""); }
+  catch (e) { $("#cuerpo").innerHTML = `<p class="mal-t">${esc(e.message)}</p>`; $("#botones").hidden = true; return; }
+  const v = INFO.valores, ar = INFO.arranque;
+  const modos = (v.MODOS || "enviar,recibir").split(",").map(s => s.trim());
+  d = {
+    modos: modos.includes("enviar") && modos.includes("recibir") ? "ambas" : modos[0] || "ambas",
+    biblio: v.CARPETAS || !INFO.tiene.KOMGA_API_KEY ? "carpetas" : "komga",
+    carpetas: (v.CARPETAS || "").split(";").filter(x => x.includes("=")).map(x => { const i = x.indexOf("="); return [x.slice(0, i).trim(), x.slice(i + 1).trim()]; }),
+    komga_url: v.KOMGA_URL || "http://localhost:25600", komga_key: "", komga_libs: null,
+    rutas: Object.fromEntries((v.KOMGA_RUTAS || "").split(";").filter(x => x.includes("=")).map(x => { const i = x.indexOf("="); return [x.slice(0, i), x.slice(i + 1)]; })),
+    api_id: v.TG_API_ID || "", api_hash: "", cuenta: INFO.cuenta,
+    gemini: "", bot: "",
+    acceso: v.ENVIO_HOST && !["127.0.0.1", "localhost", "::1"].includes(v.ENVIO_HOST) ? "red" : "local",
+    usuario: v.ENVIO_USUARIO || "", contrasena: "",
+    datos: INFO.datos,
+    arranque: INFO.primera_vez ? true : ar.arranque,
+    acceso_directo: INFO.primera_vez ? ar.puede_acceso : ar.acceso,
+  };
+  $("#nav").hidden = INFO.primera_vez;
+  mostrar();
+})();
+</script>
+</body>
+</html>

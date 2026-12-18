@@ -19,13 +19,27 @@ https://volteret4.github.io/comics-telegram/**
 ## Instalador fácil para Windows
 
 Descarga [Instalador-Comics-Telegram.bat](https://volteret4.github.io/comics-telegram/Instalador-Comics-Telegram.bat)
-y ábrelo: instala Python si falta (winget), baja el programa a `%USERPROFILE%\comics-telegram`, prepara lo que
-necesita y abre un **asistente con ventanas** (`asistente.py`) que pregunta cada dato explicando para qué sirve y con
-ejemplos, inicia la sesión de Telegram y crea un acceso directo en el escritorio. Para cambiar la configuración:
-`configurar.bat`. Volver a abrir el instalador actualiza el programa sin tocar tu configuración.
+y ábrelo. Es un archivo de texto que se puede leer con el Bloc de notas antes de abrirlo: instala Python si falta
+(winget), baja el programa a `%USERPROFILE%\comics-telegram`, prepara lo que necesita y pone la web en marcha.
+Lo demás pasa en el navegador. Volver a abrir el instalador actualiza el programa sin tocar tu configuración.
 
-El asistente también va en Linux y Mac (`.venv/bin/python asistente.py`; necesita Tk: `python3-tk` en Debian/Ubuntu,
-`python-tk` en Homebrew).
+## Asistente en el navegador
+
+`abrir.py` pone la web en marcha en segundo plano (sin ventana) si no lo está y la abre en el navegador. Sin
+configurar, la web solo enseña el asistente (`/configurar`): pregunta cada dato con ejemplos, entra en Telegram
+(el código se escribe en la página), guarda la configuración en la carpeta de datos, pone el arranque automático al
+entrar en el ordenador y un acceso directo, y se reinicia con lo nuevo. Después está en **Ajustes**, arriba en la web,
+donde también se puede parar.
+
+| | Windows | Linux o Mac |
+|---|---|---|
+| Abrir (y configurar la primera vez) | acceso directo «Cómics Telegram» | `.venv/bin/python abrir.py` |
+| Ajustes | `configurar.bat` o «Ajustes» en la web | `.venv/bin/python abrir.py --ajustes` |
+| Arranque automático | carpeta Inicio | Linux: `~/.config/autostart`; Mac: `~/Library/LaunchAgents` |
+
+`/configurar` solo funciona desde el propio ordenador (`localhost`), salvo si la web tiene usuario y contraseña. Las
+claves guardadas no se devuelven nunca a la página. El asistente con ventanas de antes (`asistente.py`, necesita Tk)
+sigue funcionando.
 
 ## Resumen rápido
 
@@ -45,8 +59,14 @@ En `envio/.env`: `MODOS` (`enviar`, `recibir` o los dos), `CARPETAS` (sin Komga)
 
 ## Tus datos
 
-- Configuración: `envio/.env` (no se versiona; nunca lo subas a ningún sitio).
-- Sesión de Telegram y base de datos (SQLite): `~/.local/state/comics_envio/` (en Windows,
-  `C:\Users\<tú>\.local\state\comics_envio`). La sesión es como tener la cuenta abierta: no la copies ni la compartas.
+Todo va a la **carpeta de datos**: `~/.local/state/comics_envio/` por defecto (en Windows,
+`C:\Users\<tú>\.local\state\comics_envio`). Se puede cambiar en Ajustes: lo que hay se mueve a la nueva al reiniciar
+y en la de por defecto queda solo `carpeta_datos.txt` con la ruta. `COMICS_DATOS` (variable de entorno) manda sobre todo.
+
+- Configuración: `config.env`, solo legible por ti. Sigue valiendo `envio/.env`; si están los dos, manda `config.env`.
+  Nunca los subas a ningún sitio.
+- Sesión de Telegram (`telegram.session`) y base de datos (`comics.db`, SQLite). La sesión es como tener la cuenta
+  abierta: no la copies ni la compartas, ni pongas la carpeta de datos en la nube.
+- `web.log`: lo que escribe la web cuando la arranca `abrir.py`.
 - Sin Komga, lo que se corrige en la web se guarda en la carpeta de cada serie: `.ficha.json` y `series.json`
   (el formato que lee Komga, por si algún día lo usas).

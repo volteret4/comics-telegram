@@ -2,8 +2,10 @@
 chcp 65001 >nul
 setlocal EnableExtensions
 title Instalador de Comics Telegram
-rem Instala Comics <-> Telegram en %USERPROFILE%\comics-telegram: Python (si falta), el programa de GitHub,
-rem lo que necesita, y abre el asistente de configuracion. Sirve tambien para actualizar (no toca tu configuracion).
+rem Instala Comics <-> Telegram en %USERPROFILE%\comics-telegram: Python (si falta), el programa de GitHub
+rem y lo que necesita. Despues pone la web en marcha y la abre en el navegador, donde sigue la configuracion.
+rem No pide permisos de administrador ni toca nada fuera de tu carpeta de usuario.
+rem Sirve tambien para actualizar (no toca tu configuracion).
 set "DEST=%USERPROFILE%\comics-telegram"
 set "ZIPURL=https://github.com/volteret4/comics-telegram/archive/refs/heads/main.zip"
 echo.
@@ -57,7 +59,7 @@ if errorlevel 1 (
   "%DEST%\.venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r "%TEMP%\ct-req.txt"
   del "%TEMP%\ct-req.txt"
 )
-"%DEST%\.venv\Scripts\python.exe" -c "import flask, telethon, tkinter, PIL" 2>nul
+"%DEST%\.venv\Scripts\python.exe" -c "import flask, telethon, PIL" 2>nul
 if errorlevel 1 (
   echo Algo no se ha instalado bien. Vuelve a abrir el instalador; si se repite, avisa en
   echo github.com/volteret4/comics-telegram/issues
@@ -65,11 +67,11 @@ if errorlevel 1 (
   exit /b 1
 )
 
-rem ---- 4. Asistente
-echo [4/4] Abriendo el asistente de configuracion...
-start "" "%DEST%\.venv\Scripts\pythonw.exe" "%DEST%\asistente.py"
+rem ---- 4. Poner la web en marcha (sin ventana) y abrirla en el navegador
+echo [4/4] Abriendo la web en tu navegador...
+start "" "%DEST%\.venv\Scripts\pythonw.exe" "%DEST%\abrir.py"
 echo.
-echo Listo: sigue en la ventana del asistente. Esta se cierra sola.
+echo Listo: sigue en el navegador (http://localhost:8796). Esta ventana se cierra sola.
 timeout /t 8 >nul
 exit /b 0
 

@@ -102,6 +102,13 @@ const ZIP = REPO + "/archive/refs/heads/main.zip";
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const cod = t => `<pre><code>${esc(t)}</code></pre>`;
+function verBat(d) {
+  const c = d.querySelector("code");
+  if (!d.open || c.dataset.ok) return;
+  fetch("Instalador-Comics-Telegram.bat").then(r => r.text())
+    .then(t => { c.textContent = t; c.dataset.ok = 1; })
+    .catch(() => c.textContent = "No se ha podido cargar: ábrelo con el Bloc de notas.");
+}
 const NOMBRES = {
   so: {windows: "Windows", unix: "Linux o Mac"},
   bib: {komga: "con Komga", carpetas: "con carpetas"},
@@ -150,16 +157,21 @@ function portada() {
     </div>
     <div class="caja" style="margin-top:22px">
       <h3>¿Windows y prefieres no complicarte? Instalador fácil</h3>
-      <p>Un solo archivo que lo hace todo: instala Python si falta, descarga el programa y abre un asistente con
-        ventanas que te pregunta lo necesario paso a paso (con ejemplos), entra en tu Telegram y te deja un acceso
-        directo en el escritorio.</p>
+      <p>Un solo archivo que lo hace todo: instala Python si falta, descarga el programa y abre en tu navegador un
+        asistente que te pregunta lo necesario paso a paso, entra en tu Telegram y deja la web funcionando sola,
+        también al encender el ordenador.</p>
       <ol>
         <li><a href="Instalador-Comics-Telegram.bat" download><b>Descarga el instalador</b></a> y ábrelo con doble clic.</li>
         <li>Si Windows avisa «Windows protegió su PC», pulsa <b>Más información › Ejecutar de todas formas</b>
           (sale con cualquier programa que no venga de una tienda).</li>
-        <li>Sigue las ventanas. Para cambiar algo más adelante: <code>configurar.bat</code> en la carpeta del programa
-          (<code>%USERPROFILE%\\comics-telegram</code>). Volver a abrir el instalador lo actualiza sin borrar tu configuración.</li>
+        <li>Sigue el asistente en el navegador. Para cambiar algo más adelante: <b>Ajustes</b>, arriba en la web.
+          Volver a abrir el instalador lo actualiza sin borrar tu configuración.</li>
       </ol>
+      <details ontoggle="verBat(this)"><summary>¿Qué hace exactamente? Léelo antes de abrirlo</summary>
+        <p>No es un programa: es un archivo de texto con órdenes de Windows. Puedes leerlo con el Bloc de notas
+          (botón derecho › Abrir con › Bloc de notas). Este es su contenido entero:</p>
+        <pre><code>Cargando…</code></pre>
+      </details>
     </div>
   </main>
   <footer><div class="ancho">Código: <a href="${REPO}">${REPO.replace("https://", "")}</a></div></footer>`;
@@ -470,8 +482,8 @@ const COMANDOS = {
       "sudo pacman -S --needed 7zip unrar poppler",
       "brew install sevenzip poppler"]],
     ["Descargar e instalar", "", ["cd ~ && git clone https://github.com/volteret4/comics-telegram.git && cd comics-telegram && ./instalar.sh"]],
-    ["Configurar", "Con el asistente (pregunta cada dato e inicia la sesión de Telegram), o a mano editando el .env:", [
-      "cd ~/comics-telegram && .venv/bin/python asistente.py",
+    ["Configurar", "En el navegador (pregunta cada dato, entra en Telegram y deja la web en marcha), o a mano editando el .env:", [
+      "cd ~/comics-telegram && .venv/bin/python abrir.py",
       "nano ~/comics-telegram/envio/.env"]],
     ["Sesión de Telegram (si configuraste a mano)", "", ["cd ~/comics-telegram && ./sesion_telegram.sh"]],
     ["Arrancar", "Se abre en http://localhost:8796", ["cd ~/comics-telegram && ./iniciar.sh"]],
@@ -480,14 +492,14 @@ const COMANDOS = {
     ["Actualizar", "Tu configuración, la sesión y los datos no se tocan.", ["cd ~/comics-telegram && git pull && ./instalar.sh"]],
   ],
   windows: [
-    ["Todo de una vez", "Baja el instalador fácil y lo abre (Python, programa y asistente con ventanas).", [
+    ["Todo de una vez", "Baja el instalador fácil y lo abre (Python, programa y asistente en el navegador).", [
       "Invoke-WebRequest https://volteret4.github.io/comics-telegram/Instalador-Comics-Telegram.bat -OutFile $env:TEMP\\instalar-ct.bat; & $env:TEMP\\instalar-ct.bat"]],
     ["O por partes: Python", "Si ya tienes Python 3.10 o más nuevo, sáltalo. Luego cierra y vuelve a abrir PowerShell.", [
       "winget install -e --id Python.Python.3.12"]],
     ["Portadas de .cbr (opcional, sin Komga)", "", ["winget install -e --id 7zip.7zip"]],
     ["Descargar", "Deja el programa en tu carpeta de usuario (comics-telegram).", [PS_ZIP]],
     ["Instalar", "", ["cd $HOME\\comics-telegram; .\\instalar.bat"]],
-    ["Configurar", "Con el asistente (pregunta cada dato e inicia la sesión de Telegram), o a mano en el Bloc de notas:", [
+    ["Configurar", "En el navegador (pregunta cada dato, entra en Telegram y deja la web en marcha), o a mano en el Bloc de notas:", [
       "cd $HOME\\comics-telegram; .\\configurar.bat",
       "notepad $HOME\\comics-telegram\\envio\\.env"]],
     ["Sesión de Telegram (si configuraste a mano)", "", ["cd $HOME\\comics-telegram; .\\sesion_telegram.bat"]],
