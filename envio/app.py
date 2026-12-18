@@ -379,6 +379,15 @@ class Telegram:
             from telethon import TelegramClient
             if not (TG_API_ID and TG_API_HASH):
                 raise RuntimeError("faltan TG_API_ID y TG_API_HASH: abre /configurar")
+            if self.cliente:
+                # al reconectar: fuera el cliente de antes, que si no sigue escribiendo en telegram.session
+                # (SQLite) a la vez que el nuevo y salta «database is locked»
+                viejo, self.cliente = self.cliente, None
+                try:
+                    await viejo.disconnect()
+                except Exception:       # noqa: BLE001
+                    pass
+                viejo.session.close()
             self.cliente = TelegramClient(SESION, TG_API_ID, TG_API_HASH)
             await self.cliente.connect()
             if not await self.cliente.is_user_authorized():
