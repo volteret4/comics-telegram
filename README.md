@@ -13,8 +13,10 @@ carpetas, una por serie.
 - **Cola**: los envíos y las descargas en marcha o en cola, con su progreso, para pararlos.
 - **Datos y portadas**: en la ficha de una serie, «Buscar datos y portada» enseña lo que tienen Open Library,
   AniList, Google Books y ComicVine (con portada) para elegir. Recibir hace las fichas solo. Open Library y AniList
-  no piden clave; Gemini (clasifica género, edad…) y Google Books piden una clave **gratuita** (Ajustes › Extras).
-- **Apps lectoras** (Moon+ Reader, ReadEra): en Ajustes › carpetas se importa la copia que exportan (.mrstd, .bak).
+  no piden clave; Gemini (clasifica género, edad…) y Google Books piden una clave **gratuita** (Ajustes › Datos, portadas y avisos).
+- **Apps lectoras** (Moon+ Reader, ReadEra, Mihon y sus parientes: Kahon, TachiyomiSY, J2K, Komikku): en
+  Ajustes › Biblioteca se importa la copia que exportan (.mrstd, .bak, .tachibk). Las series de Mihon se emparejan
+  por título y dan autores, dibujantes, sinopsis, géneros, estado, categorías (como etiquetas) y leídos.
   Propone sus carpetas como bibliotecas y aprovecha autores, sinopsis, géneros y portadas de Moon+ (también las
   de los .cbr, que en el móvil no se pueden abrir) y los favoritos y leídos de las dos. Se guarda en
   `lectoras.json`, en la carpeta de datos: no se toca nada de las apps ni de los cómics.
@@ -54,8 +56,8 @@ elige), para que las actualizaciones no pierdan nada.
 `abrir.py` pone la web en marcha en segundo plano (sin ventana) si no lo está y la abre en el navegador. Sin
 configurar, la web solo enseña el asistente (`/configurar`): pregunta cada dato con ejemplos, entra en Telegram
 (el código se escribe en la página), guarda la configuración en la carpeta de datos, pone el arranque automático al
-entrar en el ordenador y un acceso directo, y se reinicia con lo nuevo. Después está en **Ajustes**, arriba en la web,
-donde también se puede parar.
+entrar en el ordenador y un acceso directo, y se reinicia con lo nuevo. Después está en **Ajustes** (el engranaje de arriba): una lista de
+opciones que se abren y guardan cada una por separado, y la de parar la web.
 
 | | Windows | Linux o Mac |
 |---|---|---|
@@ -63,7 +65,7 @@ donde también se puede parar.
 | Ajustes | `configurar.bat` o «Ajustes» en la web | `.venv/bin/python abrir.py --ajustes` |
 | Arranque automático | carpeta Inicio | Linux: `~/.config/autostart`; Mac: `~/Library/LaunchAgents` |
 
-En Ajustes (paso «Cómo arranca») se puede **exportar** la configuración a un archivo (con las claves, sin la sesión
+En Ajustes (opción «Datos, arranque y copia») se puede **exportar** la configuración a un archivo (con las claves, sin la sesión
 de Telegram) e **importarla** en otro aparato, también desde la bienvenida de la primera vez.
 
 `/configurar` solo funciona desde el propio ordenador (`localhost`), salvo si la web tiene usuario y contraseña. Las

@@ -210,7 +210,8 @@ class Carpetas:
         if not self.lectoras:
             return {}
         bs = [idx["libros"][b] for b in s["libros"]]
-        return self.lectoras.datos_de([b["url"] for b in bs], [b["name"] for b in bs])
+        return self.lectoras.datos_de([b["url"] for b in bs], [b["name"] for b in bs], s["nombre"],
+                                      "" if s["oneshot"] else Path(s["carpeta"]).name)
 
     def _serie_komga(self, s, idx):
         f, my, le = self.ficha(s), self._mylar(s), self._de_lectoras(s, idx)
@@ -228,10 +229,11 @@ class Carpetas:
             fecha += "-01"
         resumen = f.get("sinopsis") or my.get("description_text") or my.get("description_formatted") or ci.get("Summary") \
             or le.get("sinopsis") or ""
-        estado = f.get("estado") or ESTADO_DE_MYLAR.get(str(my.get("status") or "").lower())
+        estado = f.get("estado") or ESTADO_DE_MYLAR.get(str(my.get("status") or "").lower()) or le.get("estado")
         generos = f.get("generos") or [g.strip() for g in ci.get("Genre", "").split(",") if g.strip()] or le.get("generos") or []
         etiquetas = list(f.get("etiquetas") or []) + (["Favorito"] if le.get("favorito") else []) + \
-            (["Leído"] if le.get("leidos") and le["leidos"] >= len(s["libros"]) else [])
+            (["Leído"] if le.get("todo_leido") or (le.get("leidos") and le["leidos"] >= len(s["libros"])) else []) + \
+            [c for c in le.get("colecciones") or [] if c not in (f.get("etiquetas") or [])]
         return {"id": s["id"], "libraryId": s["libraryId"], "url": s["url"], "name": s["nombre"],
                 "booksCount": len(s["libros"]), "oneshot": s["oneshot"],
                 "metadata": {"title": s["nombre"], "titleSort": s["nombre"], "summary": resumen,
@@ -241,7 +243,8 @@ class Carpetas:
                              "totalBookCount": f.get("total") or my.get("total_issues"), "status": estado,
                              "links": f.get("enlaces") or []},
                 "booksMetadata": {"authors": autores or self._autores_ci(ci)
-                                  or [{"name": n, "role": "writer"} for n in le.get("autores") or []],
+                                  or [{"name": n, "role": "writer"} for n in le.get("autores") or []]
+                                  + [{"name": n, "role": "penciller"} for n in le.get("dibujo") or []],
                                   "releaseDate": fecha, "summary": resumen}}
 
     def _libro_komga(self, b, con_ci=False):

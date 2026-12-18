@@ -371,22 +371,24 @@ def montar(app, *, modo_config, tg, reiniciar, parar, con_clave):
 
     @app.post("/api/configurar/lectoras")
     def lectoras_importar():
-        """Una copia de Moon+ Reader o ReadEra: subida (datos, en base64) o ya en el disco (ruta)."""
+        """Una copia de Moon+ Reader, ReadEra o Mihon (y familia): subida (datos, en base64) o ya en el disco (ruta)."""
         import base64
         import lectoras
         try:
+            nombre = datos("ruta") or datos("nombre") or ""
             if datos("ruta"):
                 p = Path(datos("ruta"))
-                if not re.search(r"\.(mrstd|bak)$", p.name, re.I):
-                    return jsonify({"error": "Eso no es una copia de Moon+ Reader ni de ReadEra."})
+                if not lectoras.es_copia(p.name):
+                    return jsonify({"error": "Eso no es una copia de Moon+ Reader, ReadEra ni Mihon."})
                 crudo = p.read_bytes()
             else:
                 crudo = base64.b64decode(datos("datos") or "")
             leido = lectoras.leer(crudo)
         except (OSError, ValueError) as e:
             return jsonify({"error": str(e)})
-        lectoras.Lectoras(config.DATOS / "lectoras.json").guardar(leido)
-        return jsonify({"app": leido["app"], "libros": len(leido["libros"]),
+        app = lectoras.app_de(Path(nombre).name) if leido["app"] == "Mihon" and nombre else None
+        lectoras.Lectoras(config.DATOS / "lectoras.json").guardar(leido, app=app)
+        return jsonify({"app": app or leido["app"], "libros": len(leido["libros"]),
                         "carpetas": [{"ruta": c, "existe": Path(c).is_dir()} for c in leido["carpetas"]]})
 
     @app.post("/api/configurar/exportar")

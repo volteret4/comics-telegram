@@ -37,6 +37,16 @@
   ol li { margin:4px 0; }
   .check { display:flex; gap:10px; align-items:flex-start; margin:10px 0; } .check span small { display:block; color:var(--mute); }
   #espera { text-align:center; padding:30px 0; }
+  /* Ajustes (no la primera vez): una lista de opciones, como los ajustes de cualquier app */
+  .menu { display:flex; flex-direction:column; margin:0 -6px; }
+  .menu button { display:flex; align-items:center; gap:12px; text-align:left; background:none; border:0; border-bottom:1px solid var(--borde);
+    border-radius:0; padding:13px 6px; font:inherit; color:var(--tx); cursor:pointer; min-height:0; box-shadow:none; }
+  .menu button:last-child { border-bottom:0; }
+  .menu button:hover { background:var(--ac-suave); }
+  .menu button div { flex:1; min-width:0; } .menu button b { display:block; font-weight:600; }
+  .menu button small { display:block; color:var(--mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .menu button::after { content:"›"; color:var(--mute); font-size:20px; }
+  .menu button.peligro b { color:var(--err); } .menu button.peligro::after { content:""; }
 </style>
 </head>
 <body>
@@ -154,9 +164,10 @@ const PASOS = {
         <p>Añade la carpeta (o carpetas) donde guardas los cómics. Cada una es una biblioteca y, dentro, cada carpeta es una serie.</p>
         <ul class="lista-c" id="lista_c"></ul><button id="anadir">+ Añadir carpeta…</button>
         ${recibe() ? `<p class="nota" style="margin-top:14px">Lo que bajes de Telegram irá a una subcarpeta «Telegram» de la biblioteca que elijas.</p>` : ""}
-        <div style="margin-top:18px"><b>Desde tus apps lectoras</b> (Moon+ Reader, ReadEra)
+        <div style="margin-top:18px"><b>Desde tus apps lectoras</b> (Moon+ Reader, ReadEra, Mihon)
         <p class="nota">Usa la copia que exportan (Moon+: Ajustes › Copia de seguridad, un .mrstd; ReadEra: Ajustes ›
-        Copia de seguridad, un .bak): propone sus carpetas y aprovecha sus autores, sinopsis, portadas, favoritos y leídos.
+        Copia de seguridad, un .bak; Mihon y parecidas: Más › Copia de seguridad, un .tachibk): propone sus carpetas y
+        aprovecha sus autores, sinopsis, portadas, categorías, favoritos y leídos.
         No cambia nada en ellas ni en tus cómics.</p>
         <div class="fila-r">${ANDROID() ? `<button id="lect_buscar">Buscar copias en el móvil</button>` : ""}<button id="lect_elegir">Elegir copia…</button></div>
         <div id="lect_res"></div></div>`;
@@ -199,7 +210,7 @@ const PASOS = {
       };
       $("#lect_elegir").onclick = () => {
         const inp = document.createElement("input");
-        inp.type = "file"; inp.accept = ".mrstd,.bak,application/zip,*/*";
+        inp.type = "file"; inp.accept = ".mrstd,.bak,.tachibk,.gz,application/zip,application/gzip,*/*";
         inp.onchange = async () => {
           const f = inp.files[0];
           if (!f) return;
@@ -411,15 +422,22 @@ const PASOS = {
     },
     montar() {
       $("#adelante").textContent = "Guardar";
-      if ($("#parar")) $("#parar").onclick = async () => {
-        if (!confirm(ANDROID() ? "¿Parar la web? Para volver, abre la app." : "¿Parar la web? Para volver a abrirla, usa el acceso directo (o abrir.py).")) return;
-        await api("/parar", {});
-        $("#cuerpo").innerHTML = `<h2>Web parada</h2><p>Ya puedes cerrar esta pestaña.</p>`;
-        $("#botones").hidden = true;
-      };
+      if ($("#parar")) $("#parar").onclick = pararWeb;
     },
-    async ok() {
-      aviso($("#estado_f"), "Guardando…");
+    ok() { return guardarTodo(); }
+  },
+};
+
+async function pararWeb() {
+  if (!confirm(ANDROID() ? "¿Parar la web? Para volver, abre la app." : "¿Parar la web? Para volver a abrirla, usa el acceso directo (o abrir.py).")) return;
+  await api("/parar", {});
+  $("#cuerpo").innerHTML = `<h2>Web parada</h2><p>Ya puedes cerrar esta pestaña.</p>`;
+  $("#botones").hidden = true;
+}
+
+// Guarda todo lo de d (el servidor lo comprueba entero) y espera a que la web vuelva con la configuración nueva
+async function guardarTodo() {
+      if ($("#estado_f")) aviso($("#estado_f"), "Guardando…");
       const j = await api("/guardar", d).catch(e => ({error: e.message}));
       if (j.error) return j.error;
       $("#botones").hidden = true;
@@ -433,9 +451,47 @@ const PASOS = {
       }
       $("#espera").innerHTML += `<p class="mal-t">Tarda demasiado. ${ANDROID() ? "Cierra la app y vuelve a abrirla" : "Vuelve a abrirla con el acceso directo"}; si no arranca, mira web.log en la carpeta de datos.</p>`;
       return false;
-    }
-  },
-};
+}
+
+// ---------------------------------------------------------------- ajustes en lista (cuando ya está configurada)
+let abierto = null;          // paso abierto desde la lista (null: la lista)
+const OPCIONES = () => [
+  ["que", "Qué usar", {enviar: "Cómic → Telegram", recibir: "Telegram → Cómic", ambas: "Las dos"}[d.modos]],
+  ["biblio", "Biblioteca", d.biblio === "carpetas" ? "Carpetas: " + (d.carpetas.map(c => c[0]).join(", ") || "ninguna") + " · apps lectoras" : "Komga: " + d.komga_url],
+  ["codigos", "Códigos de Telegram", d.api_id ? "api_id " + d.api_id : "sin poner"],
+  ["sesion", "Cuenta de Telegram", d.cuenta || "sin entrar"],
+  ["extras", "Datos, portadas y avisos", ["GEMINI_API_KEY", "GOOGLE_BOOKS_API_KEY", "VIGILANTE_BOT_TOKEN"].filter(k => INFO.tiene[k])
+    .map(k => ({GEMINI_API_KEY: "Gemini", GOOGLE_BOOKS_API_KEY: "Google Books", VIGILANTE_BOT_TOKEN: "bot"})[k]).join(", ") || "Open Library y AniList (sin claves)"],
+  ["acceso", "Acceso", d.acceso === "red" ? "También desde otros aparatos de casa" : "Solo desde este " + EQ()],
+  ["datos", ANDROID() ? "Arranque y copia de la configuración" : "Datos, arranque y copia", (d.arranque ? "Arranca sola" : "No arranca sola") + " · exportar, importar"],
+];
+
+function menu() {
+  abierto = null;
+  history.replaceState(null, "", location.pathname);
+  $("#pasos").hidden = true;
+  $("#botones").hidden = true;
+  $("#cuerpo").innerHTML = `<h2>Ajustes</h2><div class="menu">` +
+    OPCIONES().map(([k, t, r]) => `<button data-p="${k}"><div><b>${esc(t)}</b><small>${esc(r)}</small></div></button>`).join("") +
+    `<button class="peligro" id="parar_m"><div><b>Parar la web</b><small>Hasta que ${ANDROID() ? "vuelvas a abrir la app" : "la vuelvas a abrir"}</small></div></button></div>`;
+  $("#cuerpo").querySelectorAll("[data-p]").forEach(b => b.onclick = () => abrirOpcion(b.dataset.p));
+  $("#parar_m").onclick = pararWeb;
+}
+
+function abrirOpcion(k) {
+  abierto = k;
+  history.replaceState(null, "", "#" + k);
+  const p = PASOS[k];
+  $("#cuerpo").innerHTML = p.pintar();
+  $("#botones").hidden = false;
+  $("#atras").style.visibility = "visible";
+  $("#atras").textContent = "← Ajustes";
+  $("#adelante").disabled = false;
+  // la biblioteca son dos pantallas: qué tipo y luego sus carpetas o su Komga
+  $("#adelante").textContent = k === "biblio" ? "Siguiente →" : "Guardar";
+  p.montar?.call(p);
+  scrollTo(0, 0);
+}
 
 function lista() {
   const l = INFO.primera_vez ? ["bienvenida"] : [];
@@ -446,6 +502,10 @@ function lista() {
 }
 
 function mostrar() {
+  if (!INFO.primera_vez) {
+    const h = location.hash.slice(1);
+    return abierto ? abrirOpcion(abierto) : PASOS[h] && h !== "final" && h !== "bienvenida" ? abrirOpcion(h) : menu();
+  }
   const l = lista(), p = PASOS[l[paso]];
   $("#pasos").innerHTML = l.map((_, i) => `<i class="${i <= paso ? "hecho" : ""}"></i>`).join("");
   $("#cuerpo").innerHTML = p.pintar();
@@ -455,9 +515,27 @@ function mostrar() {
   p.montar?.call(p);
 }
 
-$("#atras").onclick = () => { leerCampos(); if (paso) { paso--; mostrar(); } };
+$("#atras").onclick = () => {
+  if (!INFO.primera_vez) { abierto = null; history.replaceState(null, "", location.pathname); iniciar(); return; }      // sin guardar: vuelve a lo guardado
+  leerCampos(); if (paso) { paso--; mostrar(); }
+};
 $("#adelante").onclick = async () => {
   leerCampos();
+  if (!INFO.primera_vez) {
+    const p = PASOS[abierto];
+    $("#adelante").disabled = true;
+    let r;
+    try { r = await p.ok?.call(p); } catch (e) { r = e.message; }
+    $("#adelante").disabled = false;
+    if (r === false) return;
+    if (r) { alert(r); return; }
+    if (abierto === "biblio") return abrirOpcion(d.biblio === "komga" ? "komga" : "carpetas");
+    $("#adelante").disabled = true;
+    r = await guardarTodo();
+    $("#adelante").disabled = false;
+    if (r) alert(r);
+    return;
+  }
   const l = lista(), p = PASOS[l[paso]];
   $("#adelante").disabled = true;
   let r;
