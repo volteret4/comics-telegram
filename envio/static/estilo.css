@@ -86,6 +86,8 @@ section h3 { margin:0 0 10px; font-size:13px; font-weight:600; text-transform:up
 .barra { height:6px; background:var(--panel2); border:1px solid var(--borde); border-radius:999px; overflow:hidden; margin-top:4px; }
 .barra div { height:100%; background:linear-gradient(90deg, var(--ac), var(--ac2)); border-radius:999px; transition:width .4s ease; }
 .trab.ok .barra div { background:var(--ok); } .trab.error { color:var(--err); }
+.trab.parado { color:var(--mute, #888); }
+.trab .parar { float:right; font-size:12px; padding:2px 8px; margin-left:8px; }
 
 details summary { cursor:pointer; color:var(--mute); font-weight:500; }
 details summary:hover { color:var(--tx); }

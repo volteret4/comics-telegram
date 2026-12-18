@@ -27,6 +27,7 @@ Datos en ~/.local/state/comics_envio/comics.db (la misma base que el envío): fu
 fichas de datos. La base se puede reducir desde la web («Canales…» › Base de datos): borra los mensajes más
 antiguos y las fichas de datos que ya no use ningún mensaje (los registros de descargas se quedan).
 """
+import concurrent.futures
 import json
 import os
 import queue
@@ -368,13 +369,19 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
     def trabajador():
         while True:
             t = cola.get()
+            if t.get("parar"):                   # parada mientras esperaba en la cola
+                t["estado"], t["fase"] = "parado", "parada antes de empezar"
+                continue
             t["estado"] = "descargando"
             try:
                 descargar(t)
                 t["estado"], t["fase"], t["progreso"] = "ok", "descargado", 1
             except Exception as e:
-                t["estado"], t["fase"] = "error", f"{type(e).__name__}: {e}"
-                traceback.print_exc()
+                if isinstance(e, concurrent.futures.CancelledError) and t.get("parar"):
+                    t["estado"], t["fase"] = "parado", "parada por ti (lo ya bajado se queda; lo a medias, no)"
+                else:
+                    t["estado"], t["fase"] = "error", f"{type(e).__name__}: {e}"
+                    traceback.print_exc()
 
     def descargar(t):
         cl = cli()
@@ -387,6 +394,8 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
         hecho = 0
         ent = cl.ejecutar(cl.cliente.get_entity(f["chat"]), 120)
         for i, a in enumerate(t["archivos"], 1):
+            if t.get("parar"):
+                raise concurrent.futures.CancelledError()
             t["fase"] = f"{i}/{len(t['archivos'])} {a['nombre']}"
             final = destino / nombre_seguro(Path(a["nombre"]).name, f"{a['archivo']}.cbz")
             if not (final.exists() and final.stat().st_size == a["bytes"]):
@@ -399,7 +408,12 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
                 def avance(n, _total, base=base):
                     t["progreso"] = (base + n) / total
 
-                cl.ejecutar(cl.cliente.download_media(m, file=str(parte), progress_callback=avance), 6 * 3600)
+                try:
+                    cl.ejecutar(cl.cliente.download_media(m, file=str(parte), progress_callback=avance), 6 * 3600,
+                                trabajo=t)
+                except concurrent.futures.CancelledError:
+                    parte.unlink(missing_ok=True)
+                    raise
                 parte.replace(final)
             hecho += a["bytes"]
             t["progreso"] = hecho / total
@@ -753,6 +767,19 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
             return jsonify({"error": "no hay archivos marcados"}), 400
         t = poner_descarga(x, b["id"], d.get("carpeta") or x["titulo"], archivos)
         return jsonify({"id": t["id"], "destino": t["destino"]})
+
+    @app.post("/api/r/trabajos/<tid>/parar")
+    def r_parar(tid):
+        t = trabajos.get(tid)
+        if not t:
+            return jsonify({"error": "esa descarga ya no está"}), 404
+        if t["estado"] in ("en cola", "descargando"):
+            t["parar"] = True
+            t["fase"] = "parando…"
+            fut = t.get("_tarea")
+            if fut:
+                fut.cancel()
+        return jsonify({"ok": True})
 
     @app.get("/api/r/trabajos")
     def r_trabajos():

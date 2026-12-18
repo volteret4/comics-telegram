@@ -396,8 +396,14 @@ async function vigilar() {
   const d = await api("/api/r/trabajos").catch(() => []);
   $("#trabajos").hidden = !d.length;
   $("#trabajos_lista").innerHTML = d.map(t => `<div class="trab ${t.estado}">
-    <b>${esc(t.titulo)}</b> · ${t.n} archivo${t.n > 1 ? "s" : ""} · ${esc(t.estado)} — ${esc(t.fase)}${t.aviso ? ` <span class="mute">(${esc(t.aviso)})</span>` : ""}
+    ${t.estado === "en cola" || t.estado === "descargando" ? `<button class="parar" data-parar="${t.id}" title="Parar">Parar</button>` : ""}<b>${esc(t.titulo)}</b> · ${t.n} archivo${t.n > 1 ? "s" : ""} · ${esc(t.estado)} — ${esc(t.fase)}${t.aviso ? ` <span class="mute">(${esc(t.aviso)})</span>` : ""}
     <div class="barra"><div style="width:${Math.round(t.progreso * 100)}%"></div></div></div>`).join("");
+  $("#trabajos_lista").querySelectorAll("[data-parar]").forEach(b => b.onclick = async () => {
+    if (!confirm("¿Parar? Lo que esté a medias se pierde.")) return;
+    b.disabled = true;
+    try { await api("/api/r/trabajos/" + b.dataset.parar + "/parar", {method: "POST"}); } catch (e) { alert(e.message); }
+    vigilar();
+  });
   if (d.some(t => t.estado === "en cola" || t.estado === "descargando")) {
     vigilar.pendiente = true; tVigilar = setTimeout(vigilar, 2000); return;
   }

@@ -32,6 +32,7 @@ filtros, y un panel con los detalles al pulsar una.
 """
 import asyncio
 import base64
+import concurrent.futures
 import hmac
 import io
 import json
@@ -435,8 +436,18 @@ class Telegram:
         """reply_to para publicar en el tema (el General, id 1, no lo necesita)."""
         return self.tema[0] if self.tema and self.tema[0] != 1 else None
 
-    def ejecutar(self, coro, timeout=None):
-        return asyncio.run_coroutine_threadsafe(coro, self.bucle).result(timeout)
+    def ejecutar(self, coro, timeout=None, trabajo=None):
+        """Con trabajo, la tarea queda en él para poder pararla desde la web (parar_trabajo)."""
+        fut = asyncio.run_coroutine_threadsafe(coro, self.bucle)
+        if trabajo is None:
+            return fut.result(timeout)
+        trabajo["_tarea"] = fut
+        if trabajo.get("parar"):
+            fut.cancel()
+        try:
+            return fut.result(timeout)
+        finally:
+            trabajo.pop("_tarea", None)
 
     def reconectar(self):
         self.ejecutar(self._conectar(), 120)
@@ -457,6 +468,24 @@ tg = None
 # ------------------------------------------------------------------ envíos (uno detrás de otro)
 trabajos = {}            # id -> estado visible en la web
 cola = queue.Queue()
+
+
+class Parado(Exception):
+    """Envío o descarga parado desde la web."""
+
+
+def parar_trabajo(t):
+    """Marca el trabajo y corta lo que esté subiendo o bajando en ese momento."""
+    t["parar"] = True
+    t["fase_antes"], t["fase"] = t.get("fase"), "parando…"
+    fut = t.get("_tarea")
+    if fut:
+        fut.cancel()
+
+
+def comprobar(t):
+    if t.get("parar"):
+        raise Parado()
 
 
 def en_disco(url_komga):
@@ -518,7 +547,14 @@ def portada_serie(sid):
 
 def mandar(t, archivo, pie=None, **kw):
     """Al destino que tenía la web cuando el envío se puso en cola."""
-    return tg.ejecutar(tg.cliente.send_file(t["chat"], archivo, caption=pie or None, reply_to=t["responder"], **kw), 3600)
+    comprobar(t)
+    try:
+        return tg.ejecutar(tg.cliente.send_file(t["chat"], archivo, caption=pie or None, reply_to=t["responder"], **kw),
+                           3600, trabajo=t)
+    except concurrent.futures.CancelledError:
+        if t.get("parar"):
+            raise Parado() from None
+        raise
 
 
 def preparar(b, carpeta, al_avanzar):
@@ -552,11 +588,14 @@ def enviar(t):
             for i in range(0, len(g["libros"]), ALBUM):
                 if not primero and PAUSA:
                     t["fase"] = f"pausa de {PAUSA} s"
-                    time.sleep(PAUSA)
+                    fin = time.time() + PAUSA
+                    while time.time() < fin and not t.get("parar"):
+                        time.sleep(0.5)
                 primero = False
                 paquete = g["libros"][i:i + ALBUM]
                 rutas = []
                 for b in paquete:
+                    comprobar(t)
                     t["fase"] = f"preparando {hechos + len(rutas) + 1}/{total}: {b['nombre']}"
                     rutas.append(str(preparar(b, carpeta, None)))
 
@@ -564,7 +603,8 @@ def enviar(t):
                     # un archivo suelto avisa en bytes; un álbum, en archivos: se pasa todo a archivos
                     h = hecho / tot * n if tot else 0
                     t["progreso"] = (base + h) / total
-                    t["fase"] = f"subiendo {min(total, base + int(h) + 1)}/{total}"
+                    if not t.get("parar"):
+                        t["fase"] = f"subiendo {min(total, base + int(h) + 1)}/{total}"
 
                 mandar(t, rutas[0] if len(rutas) == 1 else rutas, force_document=True, progress_callback=subida)
                 hechos += len(rutas)
@@ -583,9 +623,14 @@ def enviar(t):
 def trabajador():
     while True:
         t = cola.get()
+        if t.get("parar"):                       # parado mientras esperaba en la cola
+            t["estado"], t["fase"] = "parado", "parado antes de empezar"
+            continue
         t["estado"], t["inicio"] = "enviando", time.time()
         try:
             enviar(t)
+        except Parado:
+            t["estado"], t["fase"] = "parado", "parado por ti" + (f" (iba por: {t['fase_antes']})" if t.get("fase_antes") else "")
         except Exception as e:
             t["estado"], t["fase"] = "error", f"{type(e).__name__}: {e}"
             traceback.print_exc()
@@ -765,6 +810,16 @@ def nuevo_envio():
     trabajos[t["id"]] = t
     cola.put(t)
     return jsonify({"id": t["id"]})
+
+
+@app.post("/api/trabajos/<tid>/parar")
+def parar_envio(tid):
+    t = trabajos.get(tid)
+    if not t:
+        return jsonify({"error": "ese envío ya no está"}), 404
+    if t["estado"] in ("en cola", "enviando"):
+        parar_trabajo(t)
+    return jsonify({"ok": True})
 
 
 @app.get("/api/destinos")
