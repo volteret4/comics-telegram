@@ -38,6 +38,8 @@ jobs:
           echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
           keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | sed -n 's/^.*SHA256: //p' | tr -d ': ' | tr A-F a-f > ~/firma.txt
           cat ~/firma.txt; grep -qE '^[0-9a-f]{64}$' ~/firma.txt || { echo "::error::El secreto DEBUG_KEYSTORE_B64 no es un keystore debug válido"; exit 1; }
+      - name: Wheels de Python puro que Chaquopy no instala desde código fuente
+        run: python3 -m pip wheel --no-deps -w app/ruedas pyaes
       - name: Compilar
         run: sh gradlew --no-daemon assembleDebug -PciVersionCode=$VERSION_CODE -PbuildPython="$(which python3)"
       # Sin la firma del arcolinux los APK no se instalan encima: mejor no publicarlos

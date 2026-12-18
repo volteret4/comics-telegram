@@ -41,6 +41,8 @@ chaquopy {
 		version '3.13'
 		if (findProperty('buildPython')) buildPython findProperty('buildPython')
 		pip {
+			// pyaes (de Telethon) solo está como código fuente en PyPI: su wheel se hace antes en ruedas/ (apk.yml)
+			options '--find-links', "${projectDir}/ruedas"
 			// los mismos que requirements.txt, salvo cryptg (no hay para Android: se usa la OpenSSL de Python, android_main.py)
 			install 'flask'
 			install 'requests'
