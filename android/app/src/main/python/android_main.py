@@ -109,8 +109,35 @@ def _despierto():
         setattr(TelegramClient, nombre, envolver(getattr(TelegramClient, nombre)))
 
 
-def arrancar(casa, casa_comics, libs, temporal):
+def _datos_web(apk):
+    """static/ y .env.ejemplo, junto a los módulos (allí los busca la web con __file__).
+
+    Chaquopy carga el código desde el APK (assets/chaquopy/app.imy, otro zip) y no siempre deja en el disco los
+    archivos de datos de módulos que no están en un paquete: se sacan de ahí en cada arranque (unos 200 KB).
+    """
+    import importlib.util
+    import io
+    import zipfile
+    destino = Path(importlib.util.find_spec("config").origin).parent
+    with zipfile.ZipFile(apk) as z:
+        imy = zipfile.ZipFile(io.BytesIO(z.read("assets/chaquopy/app.imy")))
+    for nombre in imy.namelist():
+        if nombre.endswith("/") or not (nombre.startswith("static/") or nombre == ".env.ejemplo"):
+            continue
+        datos = imy.read(nombre)
+        ruta = destino / nombre
+        try:
+            if ruta.read_bytes() == datos:
+                continue
+        except OSError:
+            pass
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_bytes(datos)
+
+
+def arrancar(casa, casa_comics, libs, temporal, apk):
     os.environ.update(HOME=casa, COMICS_ANDROID="1", COMICS_CASA=casa_comics, TMPDIR=temporal)
+    _datos_web(apk)
     import config            # lee la configuración y hace la mudanza de la carpeta de datos, si toca
     config.DATOS.mkdir(parents=True, exist_ok=True)
     log = open(config.DATOS / "web.log", "a", encoding="utf-8", buffering=1)

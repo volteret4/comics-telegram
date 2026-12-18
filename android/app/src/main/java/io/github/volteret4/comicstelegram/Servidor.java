@@ -98,7 +98,8 @@ public class Servidor extends Service {
 					getFilesDir().getAbsolutePath(),
 					Environment.getExternalStorageDirectory().getAbsolutePath(),
 					getApplicationInfo().nativeLibraryDir,
-					getCacheDir().getAbsolutePath());
+					getCacheDir().getAbsolutePath(),
+					getPackageCodePath());
 			Log.w(TAG, "La web ha terminado");
 		} catch (PyException e) {
 			Log.e(TAG, "La web no arranca", e);
