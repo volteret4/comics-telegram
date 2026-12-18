@@ -10,6 +10,7 @@ carpetas, una por serie.
   y los descarga con un clic a tu biblioteca, con autores, fecha y sinopsis. Su **vigilante** avisa (por un bot tuyo)
   de las series que sigues y, si quieres, las descarga solas.
 - **Galería**: las portadas en rejilla, con buscador y filtros.
+- **Cola**: los envíos y las descargas en marcha o en cola, con su progreso, para pararlos.
 
 No hace falta que el ordenador esté siempre encendido: al arrancar la web lee lo que llegó mientras estaba apagada.
 
@@ -29,7 +30,8 @@ Lo demás pasa en el navegador. Volver a abrir el instalador actualiza el progra
 pantalla completa): no hace falta ordenador. La web corre como servicio con un aviso fijo («Parar» la para), así que
 el vigilante sigue con la app cerrada; en Ajustes, «Arrancar sola al encender el móvil». La primera vez la app pide
 acceso a todos los archivos (para una biblioteca en carpetas del móvil o para descargar en ella; con Komga y solo
-enviar no hace falta) y que el ahorro de batería no la limite.
+enviar no hace falta) y que el ahorro de batería no la limite. La carpeta de datos es siempre la de la app (no se
+elige), para que las actualizaciones no pierdan nada.
 
 - Se instala desde el repositorio F-Droid personal (pepecono, por Tailscale). GitHub Actions (`.github/workflows/apk.yml`)
   la compila con cada cambio en `android/` o `envio/` y publica `comicstelegram-N.apk` en Releases, firmada con la clave
@@ -53,6 +55,9 @@ donde también se puede parar.
 | Abrir (y configurar la primera vez) | acceso directo «Cómics Telegram» | `.venv/bin/python abrir.py` |
 | Ajustes | `configurar.bat` o «Ajustes» en la web | `.venv/bin/python abrir.py --ajustes` |
 | Arranque automático | carpeta Inicio | Linux: `~/.config/autostart`; Mac: `~/Library/LaunchAgents` |
+
+En Ajustes (paso «Cómo arranca») se puede **exportar** la configuración a un archivo (con las claves, sin la sesión
+de Telegram) e **importarla** en otro aparato, también desde la bienvenida de la primera vez.
 
 `/configurar` solo funciona desde el propio ordenador (`localhost`), salvo si la web tiene usuario y contraseña. Las
 claves guardadas no se devuelven nunca a la página. El asistente con ventanas de antes (`asistente.py`, necesita Tk)

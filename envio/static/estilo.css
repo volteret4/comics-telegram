@@ -90,6 +90,12 @@ section h3 { margin:0 0 10px; font-size:13px; font-weight:600; text-transform:up
 .trab .parar { float:right; font-size:12px; padding:2px 8px; margin-left:8px; }
 
 details summary { cursor:pointer; color:var(--mute); font-weight:500; }
+section > details > summary { list-style:none; }
+section > details > summary::-webkit-details-marker { display:none; }
+section > details > summary h3 { display:inline-block; margin:0; }
+section > details > summary h3::before { content:"▸ "; display:inline-block; width:1.1em; transition:transform .15s; }
+section > details[open] > summary h3::before { content:"▾ "; }
+section > details[open] > summary { margin-bottom:10px; }
 details summary:hover { color:var(--tx); }
 a { color:var(--ac); text-decoration-thickness:1px; text-underline-offset:2px; }
 
@@ -122,7 +128,7 @@ nav.paginas a.aqui { background:var(--panel); color:var(--tx); box-shadow:var(--
   body.ficha #izq { display:none; }
   body.ficha #volver { display:inline-block; }
   body.ficha nav.paginas { display:none; }
-  .cab { flex-direction:column; } .cab img { width:140px; }
+  .cab { gap:12px; } .cab img { width:96px; flex:none; } .cab h2 { font-size:19px; } .cab .mute { font-size:13px; }
   .libros { columns:1; }
   .serie { padding:10px 10px; }
   button, select { min-height:38px; }

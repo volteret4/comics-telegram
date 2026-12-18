@@ -11,7 +11,7 @@
 <header>
   <button id="volver" title="Volver a la lista">← Series</button>
   <h1>Cómics → Telegram</h1>
-  <nav class="paginas"><a href="/" class="aqui">Enviar</a><a href="/recibir">Recibir</a><a href="/galeria">Galería</a><a href="/configurar" title="Cambiar la configuración">Ajustes</a></nav>
+  <nav class="paginas"><a href="/" class="aqui">Enviar</a><a href="/recibir">Recibir</a><a href="/galeria">Galería</a><a href="/cola">Cola</a><a href="/configurar" title="Cambiar la configuración">Ajustes</a></nav>
   <span id="tg" class="tg destino" role="button" tabindex="0" title="Cambiar el grupo o tema al que se envía">conectando…</span>
   <button id="reconectar" title="Volver a conectar con Telegram">↻</button>
 </header>
@@ -159,6 +159,13 @@ async function abrir(id, desdeLista) {
   pintar();
 }
 
+// Sin Komga, la sinopsis y la foto de la serie son lo mismo que el pie: una sola sección
+const KOMGA = () => BIB === "Komga";
+// Sección que se pliega (se recuerda abierta o cerrada); se cierra con </details></section>
+function plegable(nombre, titulo) {
+  return `<details data-pliegue="${nombre}" ${localStorage.getItem("pliegue_" + nombre) === "0" ? "" : "open"}><summary><h3>${titulo}</h3></summary>`;
+}
+
 function pintar() {
   $("#detalle").innerHTML = `
     <div class="cab"><img src="/api/portada/serie/${S.id}" alt="">
@@ -167,28 +174,30 @@ function pintar() {
       <div class="mute">${[S.m.editorial, S.m.estado, S.m.total && S.m.total + " en total"].filter(Boolean).map(esc).join(" · ")}</div>
       <div class="chips">${chipsFicha(S.m)}</div>
       <div class="fila"><span id="marca_txt" class="enviado"></span><button id="marca"></button></div></div></div>
-    <section><h3>Sinopsis</h3>
+    ${KOMGA() ? `<section><h3>Sinopsis</h3>
       <textarea id="sinopsis" rows="5">${esc(S.sinopsis)}</textarea>
-      <div class="fila"><button id="guardar_sinopsis">${BIB === "Komga" ? "Guardar en Komga" : "Guardar en la carpeta"}</button>
-      <span class="mute" id="sinopsis_msg">${S.sinopsis_bloqueada ? (BIB === "Komga" ? "Corregida a mano (bloqueada en Komga)." : "Corregida a mano (guardada en la carpeta).") : "Se usa en el pie de la foto; corrígela aquí si no vale."}</span></div>
-    </section>
-    <section><h3>Foto de la serie</h3>
+      <div class="fila"><button id="guardar_sinopsis">Guardar en Komga</button>
+      <span class="mute" id="sinopsis_msg">${S.sinopsis_bloqueada ? "Corregida a mano (bloqueada en Komga)." : "Se usa en el pie de la foto; corrígela aquí si no vale."}</span></div>
+    </section>` : ""}
+    <section>${plegable("pie", KOMGA() ? "Foto de la serie" : "Pie de foto")}
       <textarea id="pie" rows="9"></textarea>
       <div class="fila"><span class="cuenta" id="cuenta"></span>
         <label><input type="checkbox" id="con_foto" checked> mandar la foto</label>
-        <select id="foto"><option value="serie">portada de la serie</option><option value="libro">1.ª página del primer libro</option></select></div>
-    </section>
-    <section><h3>Archivos</h3>
+        <select id="foto" ${KOMGA() ? "" : "hidden"}><option value="serie">portada de la serie</option><option value="libro">1.ª página del primer libro</option></select></div>
+    </details></section>
+    <section>${plegable("archivos", "Archivos")}
       <div id="resumen" class="fila mute"></div>
       <div id="grupos"></div>
       <div class="fila"><button class="pri" id="enviar_todo">Enviar la serie</button>
         <button id="guardar_sel">Guardar selección</button><span class="mute" id="enviado_serie"></span></div>
       <div class="mute">Se envía a <a href="#" class="a_donde cambiar_destino" title="Cambiar">${esc(DESTINO || "—")}</a></div>
-    </section>`;
-  $("#sinopsis").oninput = () => { if (!S.pieEditado) { $("#pie").value = pie(); contar(); } };
+    </details></section>`;
+  document.querySelectorAll("#detalle details[data-pliegue]").forEach(d => d.ontoggle = () =>
+    localStorage.setItem("pliegue_" + d.dataset.pliegue, d.open ? "1" : "0"));
+  if ($("#sinopsis")) $("#sinopsis").oninput = () => { if (!S.pieEditado) { $("#pie").value = pie(); contar(); } };
   $("#pie").value = pie(); contar();
   $("#pie").oninput = () => { S.pieEditado = true; contar(); };
-  $("#guardar_sinopsis").onclick = guardarSinopsis;
+  if ($("#guardar_sinopsis")) $("#guardar_sinopsis").onclick = guardarSinopsis;
   $("#marca").onclick = async () => ponerMarca((await api(`/api/series/${S.id}/marca`, {method: "PUT",
     body: JSON.stringify({enviada: !S.marca})})).marca);
   ponerMarca(S.marca);
@@ -272,7 +281,7 @@ function pie() {
                `🎨Dibujante: ${(S.dibujo.length ? S.dibujo : dibujo).join(", ")}`,
                `📚Título: ${tituloLimpio([...guion, ...S.guion])}`,
                `📅Fecha de lanzamiento: ${anio}`].join("\n");
-  const sin = ($("#sinopsis").value.trim() || (libros.length === 1 ? libros[0].sinopsis : "")).replace(/\s+\n/g, "\n");
+  const sin = (($("#sinopsis") ? $("#sinopsis").value : S.sinopsis || "").trim() || (libros.length === 1 ? libros[0].sinopsis : "")).replace(/\s+\n/g, "\n");
   return sin ? cab + "\n\n" + recortar(sin, Math.min(BREVE, MAX_PIE - cab.length - 2)) : cab;
 }
 

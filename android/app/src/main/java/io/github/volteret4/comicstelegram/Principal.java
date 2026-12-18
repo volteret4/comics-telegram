@@ -20,6 +20,8 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.HttpAuthHandler;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -33,10 +35,13 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
 import java.io.File;
+import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -59,6 +64,10 @@ public class Principal extends AppCompatActivity {
 	private SharedPreferences prefs;
 	private boolean visible, parada, cargada;
 	private int caidas;
+	private ValueCallback<Uri[]> eligiendo;          // <input type="file"> de la web, esperando archivo
+	private String porGuardar;                       // texto que la web quiere guardar (exportar la configuración)
+	private ActivityResultLauncher<String[]> abrirArchivo;
+	private ActivityResultLauncher<String> crearArchivo;
 
 	private final BroadcastReceiver alPararse = new BroadcastReceiver() {
 		@Override
@@ -80,7 +89,24 @@ public class Principal extends AppCompatActivity {
 		s.setDomStorageEnabled(true);
 		s.setSupportMultipleWindows(false);       // window.open va por shouldOverrideUrlLoading
 		s.setMediaPlaybackRequiresUserGesture(true);
-		web.setWebChromeClient(new WebChromeClient());   // alert() y confirm() de la web
+		web.setWebChromeClient(new Cromo());               // alert() y confirm() de la web, y <input type="file">
+		// solo carga la web local (lo de fuera se abre en su app): exportar la configuración pasa por aquí
+		web.addJavascriptInterface(new Puente(), "ComicsAndroid");
+		abrirArchivo = registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+			if (eligiendo != null) eligiendo.onReceiveValue(uri == null ? null : new Uri[]{uri});
+			eligiendo = null;
+		});
+		crearArchivo = registerForActivityResult(new ActivityResultContracts.CreateDocument("text/plain"), uri -> {
+			String texto = porGuardar;
+			porGuardar = null;
+			if (uri == null || texto == null) return;
+			try (OutputStream o = getContentResolver().openOutputStream(uri)) {
+				o.write(texto.getBytes(StandardCharsets.UTF_8));
+				android.widget.Toast.makeText(this, R.string.exportada, android.widget.Toast.LENGTH_LONG).show();
+			} catch (Exception e) {
+				android.widget.Toast.makeText(this, getString(R.string.no_exportada, e.getMessage()), android.widget.Toast.LENGTH_LONG).show();
+			}
+		});
 		web.setWebViewClient(new Cliente());
 		web.setVisibility(View.INVISIBLE);
 
@@ -209,6 +235,32 @@ public class Principal extends AppCompatActivity {
 	}
 
 	// ------------------------------------------------------------------ la web
+	private class Cromo extends WebChromeClient {
+		@Override
+		public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+			if (eligiendo != null) eligiendo.onReceiveValue(null);
+			eligiendo = cb;
+			try {
+				abrirArchivo.launch(new String[]{"*/*"});
+			} catch (Exception e) {
+				eligiendo = null;
+				return false;
+			}
+			return true;
+		}
+	}
+
+	/** window.ComicsAndroid en la web. */
+	private class Puente {
+		@JavascriptInterface
+		public void guardarArchivo(String nombre, String texto) {
+			hilo.post(() -> {
+				porGuardar = texto;
+				crearArchivo.launch(nombre);
+			});
+		}
+	}
+
 	private class Cliente extends WebViewClient {
 		@Override
 		public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {

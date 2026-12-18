@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cómics · Cola</title>
+<link rel="stylesheet" href="/static/estilo.css">
+<style>
+/* Cola: los envíos (Enviar) y las descargas (Recibir) en una sola página, para seguirlos y pararlos. */
+#cola { max-width:900px; margin:0 auto; padding:16px 20px; }
+#cola .trab { border-bottom:1px solid var(--borde); padding:10px 0; }
+#cola .trab:last-child { border-bottom:0; }
+#cola .vacio { padding:6px 0; }
+#cola h3 .n { font-weight:400; text-transform:none; letter-spacing:0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cómics</h1>
+  <nav class="paginas"><a href="/">Enviar</a><a href="/recibir">Recibir</a><a href="/galeria">Galería</a><a href="/cola" class="aqui">Cola</a><a href="/configurar" title="Cambiar la configuración">Ajustes</a></nav>
+</header>
+<main id="cola">
+  <section id="sec_envios"><h3>Envíos a Telegram <span class="n" id="n_envios"></span></h3><div id="envios"></div></section>
+  <section id="sec_descargas"><h3>Descargas de Telegram <span class="n" id="n_descargas"></span></h3><div id="descargas"></div></section>
+  <p class="mute">Se ven los 20 últimos de cada cosa desde que arrancó la web. Parar corta la subida o la bajada en el momento; lo que esté a medias se pierde.</p>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(ruta, op = {}) {
+  const r = await fetch(ruta, op);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Error " + r.status);
+  return j;
+}
+
+// envío: /api/trabajos (app.py); descarga: /api/r/trabajos (recibir.py)
+const TIPOS = {
+  envios: {api: "/api/trabajos", activo: ["en cola", "enviando"], enlace: t => "/#" + encodeURIComponent(t.serie),
+           extra: t => `${t.destino ? ` <span class="mute">→ ${esc(t.destino)}</span>` : ""}${t.volumenes ? ` · ${t.volumenes} vol.` : ""}`},
+  descargas: {api: "/api/r/trabajos", activo: ["en cola", "descargando"], enlace: t => "/recibir#" + encodeURIComponent(t.ficha),
+              extra: t => t.aviso ? ` <span class="mute">(${esc(t.aviso)})</span>` : ""},
+};
+let MODOS = ["enviar", "recibir"], tVer;
+
+function pintar(tipo, lista) {
+  const T = TIPOS[tipo], activos = lista.filter(t => T.activo.includes(t.estado)).length;
+  $("#n_" + tipo).textContent = lista.length ? `· ${activos} en marcha o en cola` : "";
+  $("#" + tipo).innerHTML = lista.length ? lista.map(t => `<div class="trab ${t.estado}">
+    ${T.activo.includes(t.estado) ? `<button class="parar" data-tipo="${tipo}" data-id="${t.id}">Parar</button>` : ""}
+    <a href="${T.enlace(t)}"><b>${esc(t.titulo)}</b></a>${T.extra(t)} · ${t.n} archivo${t.n > 1 ? "s" : ""} · ${esc(t.estado)} — ${esc(t.fase)}
+    <div class="barra"><div style="width:${Math.round((t.progreso || 0) * 100)}%"></div></div></div>`).join("")
+    : `<p class="mute vacio">Nada por ahora.</p>`;
+  return activos;
+}
+
+async function ver() {
+  clearTimeout(tVer);
+  let activos = 0;
+  for (const [tipo, modo] of [["envios", "enviar"], ["descargas", "recibir"]]) {
+    $("#sec_" + tipo).hidden = !MODOS.includes(modo);
+    if (MODOS.includes(modo)) activos += pintar(tipo, await api(TIPOS[tipo].api).catch(() => []));
+  }
+  document.querySelectorAll("[data-id]").forEach(b => b.onclick = async () => {
+    if (!confirm("¿Parar? Lo que esté a medias se pierde.")) return;
+    b.disabled = true;
+    try { await api(TIPOS[b.dataset.tipo].api + "/" + b.dataset.id + "/parar", {method: "POST"}); } catch (e) { alert(e.message); }
+    ver();
+  });
+  tVer = setTimeout(ver, activos ? 2000 : 8000);
+}
+
+api("/api/estado").then(d => { MODOS = d.modos || MODOS; }).catch(() => {}).finally(ver);
+</script>
+</body>
+</html>

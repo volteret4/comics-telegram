@@ -693,6 +693,11 @@ def galeria():
     return send_from_directory(AQUI / "static", "galeria.html")
 
 
+@app.get("/cola")
+def cola():
+    return send_from_directory(AQUI / "static", "cola.html")
+
+
 @app.get("/static/<path:f>")
 def estaticos(f):
     return send_from_directory(AQUI / "static", f)

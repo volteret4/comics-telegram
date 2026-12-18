@@ -42,7 +42,7 @@
 <body>
 <header>
   <h1>Cómics ⇄ Telegram</h1>
-  <nav class="paginas" id="nav" hidden><a href="/">Enviar</a><a href="/recibir">Recibir</a><a href="/galeria">Galería</a><a href="/configurar" class="aqui">Ajustes</a></nav>
+  <nav class="paginas" id="nav" hidden><a href="/">Enviar</a><a href="/recibir">Recibir</a><a href="/galeria">Galería</a><a href="/cola">Cola</a><a href="/configurar" class="aqui">Ajustes</a></nav>
 </header>
 <div id="asistente">
   <div class="pasos" id="pasos"></div>
@@ -130,8 +130,11 @@ const PASOS = {
       return `<h2>Bienvenida</h2>
         <p>Vamos a dejar lista la web que une tu biblioteca de cómics con Telegram. Todo se queda en este ${EQ()}.</p>
         <p>Ten a mano:</p><ul><li>Tu teléfono con Telegram (te llegará un código).</li>
-        <li>Si usas Komga: su dirección y una clave de API.</li><li>Unos 10 minutos.</li></ul>`;
-    }},
+        <li>Si usas Komga: su dirección y una clave de API.</li><li>Unos 10 minutos.</li></ul>
+        <p class="nota">¿Ya la tienes configurada en otro aparato? Exporta allí la configuración (Ajustes) y
+        <button id="importar_b">Impórtala aquí…</button> Solo tendrás que volver a entrar en Telegram.</p><p id="estado_i"></p>`;
+    },
+    montar() { $("#importar_b").onclick = importarConfig; }},
   que: {
     pintar() {
       return `<h2>¿Qué quieres usar?</h2>` +
@@ -321,16 +324,23 @@ const PASOS = {
   datos: {
     pintar() {
       const sis = INFO.sistema, acc = {windows: "Un acceso directo «Cómics Telegram» en el escritorio", linux: "«Cómics Telegram» en el menú de aplicaciones"}[sis];
-      return `<h2>Dónde se guarda y cómo arranca</h2>
-        <p><b>Carpeta de datos</b>: tu configuración (con las claves), la sesión de Telegram y lo que la web recuerda.</p>
+      // en Android la carpeta de datos es siempre la de la app: así no se pierde nada al actualizarla
+      return `<h2>${ANDROID() ? "Cómo arranca" : "Dónde se guarda y cómo arranca"}</h2>
+        ${ANDROID() ? "" : `<p><b>Carpeta de datos</b>: tu configuración (con las claves), la sesión de Telegram y lo que la web recuerda.</p>
         <div class="fila-r"><code class="ruta" id="ruta_d">${esc(d.datos)}</code><button id="cambiar_d">Cambiar…</button>
         ${d.datos !== INFO.datos_defecto ? `<button id="defecto_d">La de siempre</button>` : ""}</div>
-        <p class="nota">Si la cambias, lo que ya hay se mueve allí. No la pongas en una carpeta compartida ni en la nube: tiene tu sesión de Telegram.</p>
+        <p class="nota">Si la cambias, lo que ya hay se mueve allí. No la pongas en una carpeta compartida ni en la nube: tiene tu sesión de Telegram.</p>`}
         <label class="check"><input type="checkbox" id="arranque" ${d.arranque ? "checked" : ""}>
           <span>Arrancar sola al encender el ${EQ()}<small>Se queda funcionando en segundo plano, ${ANDROID() ? "con un aviso fijo en la barra de notificaciones" : "sin ventanas"}, para leer Telegram y avisarte.</small></span></label>
-        ${acc ? `<label class="check"><input type="checkbox" id="acceso_directo" ${d.acceso_directo ? "checked" : ""}><span>${acc}<small>Para abrir la web.</small></span></label>` : ""}`;
+        ${acc ? `<label class="check"><input type="checkbox" id="acceso_directo" ${d.acceso_directo ? "checked" : ""}><span>${acc}<small>Para abrir la web.</small></span></label>` : ""}
+        <p style="margin-top:18px"><b>Copia de la configuración</b>: para llevarla a otro aparato o guardarla por si acaso
+        (lleva tus claves; la sesión de Telegram no va).</p>
+        <div class="fila-r">${INFO.primera_vez ? "" : `<button id="exportar_b">Exportar…</button>`}<button id="importar_b">Importar…</button></div><p id="estado_i"></p>`;
     },
     montar() {
+      if ($("#exportar_b")) $("#exportar_b").onclick = exportarConfig;
+      $("#importar_b").onclick = importarConfig;
+      if (!$("#cambiar_d")) return;
       $("#cambiar_d").onclick = async () => {
         leerCampos();
         const r = await elegirCarpeta("¿Dónde guardo los datos?", d.datos);
@@ -412,7 +422,7 @@ $("#adelante").onclick = async () => {
   if (paso < l.length - 1) { paso++; mostrar(); scrollTo(0, 0); }
 };
 
-(async () => {
+async function iniciar() {
   try { INFO = await api(""); }
   catch (e) { $("#cuerpo").innerHTML = `<p class="mal-t">${esc(e.message)}</p>`; $("#botones").hidden = true; return; }
   const v = INFO.valores, ar = INFO.arranque;
@@ -433,7 +443,49 @@ $("#adelante").onclick = async () => {
   };
   $("#nav").hidden = INFO.primera_vez;
   mostrar();
-})();
+}
+
+// ---------------------------------------------------------------- copia de la configuración
+async function exportarConfig() {
+  const j = await api("/exportar", {}).catch(e => ({error: e.message}));
+  if (j.error) return aviso($("#estado_i"), j.error, false);
+  if (window.ComicsAndroid) {          // la app de Android: el sistema pregunta dónde guardarlo
+    ComicsAndroid.guardarArchivo(j.nombre, j.texto);
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([j.texto], {type: "text/plain"}));
+  a.download = j.nombre;
+  document.body.append(a); a.click(); a.remove();
+  aviso($("#estado_i"), "Descargada: guárdala en un sitio seguro (tiene tus claves).", true);
+}
+
+function importarConfig() {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = ".env,.txt,text/plain,*/*";
+  inp.onchange = async () => {
+    const f = inp.files[0];
+    if (!f) return;
+    if (!INFO.primera_vez && !confirm("¿Cambiar la configuración por la de ese archivo? La web se reiniciará.")) return;
+    const j = await api("/importar", {texto: await f.text()}).catch(e => ({error: e.message}));
+    if (j.error) return aviso($("#estado_i"), j.error, false);
+    if (!j.reinicio) {                // primera vez: el asistente sigue con lo importado, a falta de entrar en Telegram
+      paso = 0; await iniciar();
+      paso = Math.max(0, lista().indexOf("sesion")); mostrar();
+      return;
+    }
+    $("#botones").hidden = true;
+    $("#cuerpo").innerHTML = `<div id="espera"><h2>Importada ✓</h2><p>Reiniciando la web…</p></div>`;
+    await new Promise(r => setTimeout(r, 2500));
+    for (let i = 0; i < 90; i++) {
+      try { const r = await fetch("/api/hola", {cache: "no-store"}); if (r.ok) { location.href = "/configurar"; return; } } catch {}
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  };
+  inp.click();
+}
+
+iniciar();
 </script>
 </body>
 </html>

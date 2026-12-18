@@ -7,13 +7,16 @@ Seguridad: escribe credenciales, así que
 - solo se puede usar desde este ordenador (Host localhost / 127.0.0.1), salvo con usuario y contraseña en la web;
 - los POST llevan la cabecera X-Comics y, si el navegador manda Origin, tiene que ser la propia web: otra página
   abierta en el navegador no puede usarlo;
-- las claves guardadas nunca se devuelven: en la página salen vacías y vacías se quedan como estaban.
+- las claves guardadas no se devuelven: en la página salen vacías y vacías se quedan como estaban. La única
+  excepción es «Exportar» (POST, con las mismas protecciones), que da el config.env entero para llevarlo a otro
+  aparato; «Importar» lo escribe de vuelta (sin la sesión de Telegram: hay que volver a entrar).
 """
 import asyncio
 import os
 import re
 import string
 import threading
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -358,6 +361,33 @@ def montar(app, *, modo_config, tg, reiniciar, parar, con_clave):
             config.mudar_a(nueva)
         reiniciar()
         return jsonify({"ok": True, "avisos": avisos})
+
+    @app.post("/api/configurar/exportar")
+    def exportar():
+        v = guardado()
+        texto = (f"# Configuración de Cómics ⇄ Telegram, exportada el {time.strftime('%Y-%m-%d %H:%M')}.\n"
+                 "# Tiene tus claves: no la compartas. Se carga en Ajustes › Importar.\n"
+                 + "".join(f"{k}={x}\n" for k, x in sorted(v.items())))
+        return jsonify({"nombre": f"comics-telegram-{time.strftime('%Y%m%d')}.env", "texto": texto})
+
+    @app.post("/api/configurar/importar")
+    def importar():
+        nuevos = {}
+        for linea in str(datos("texto") or "").splitlines():
+            linea = linea.strip()
+            m = re.match(r"^([A-Z_][A-Z0-9_]*)=(.*)$", linea)
+            if m:
+                nuevos[m.group(1)] = m.group(2).strip().strip("'\"")
+        if not (nuevos.get("TG_API_ID") or nuevos.get("CARPETAS") or nuevos.get("KOMGA_URL")):
+            return jsonify({"error": "Ese archivo no parece una configuración exportada de Cómics Telegram."})
+        try:
+            config.guardar(nuevos)
+        except OSError as e:
+            return jsonify({"error": f"No se ha podido guardar la configuración: {e}"})
+        if modo_config:         # primera vez: el asistente sigue (falta entrar en Telegram) y al guardar se reinicia
+            return jsonify({"ok": True, "n": len(nuevos)})
+        reiniciar()
+        return jsonify({"ok": True, "n": len(nuevos), "reinicio": True})
 
     @app.post("/api/configurar/parar")
     def parar_web():

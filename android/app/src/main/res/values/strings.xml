@@ -17,4 +17,6 @@
 	<string name="bateria_t">Ahorro de batería</string>
 	<string name="bateria_m">Para que el vigilante siga leyendo Telegram con la app cerrada, y los envíos y descargas largos no se corten, deja que el ahorro de batería no la limite.</string>
 	<string name="vale">Vale</string>
+	<string name="exportada">Configuración exportada. Guárdala en un sitio seguro: tiene tus claves.</string>
+	<string name="no_exportada">No se ha podido guardar: %1$s</string>
 </resources>
