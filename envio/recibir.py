@@ -79,7 +79,9 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
     MENSAJES = bd.mensajes()                         # por fuente
     AVISOS = bd.tabla("avisos")                      # "fecha·n" -> {fecha, vigia, ficha, titulo, fuente, n, accion, error}
     import sys
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+    scripts = Path(__file__).resolve().parent.parent / "scripts"
+    if scripts.is_dir():        # en la app de Android, metadatos.py va junto a los demás (y esa ruta rompe Chaquopy)
+        sys.path.insert(0, str(scripts))
     import metadatos
     datos_estado = {"hoy": "", "n": 0, "fallos": 0, "error": "", "buscando": ""}
     prisa = []            # fichas que alguien ha abierto: van primero
