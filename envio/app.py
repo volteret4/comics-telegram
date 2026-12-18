@@ -70,6 +70,7 @@ KOMGA_KEY = os.environ.get("KOMGA_API_KEY", "")
 KOMGA_WEB = (os.environ.get("KOMGA_WEB") or KOMGA).rstrip("/")   # Komga visto desde el navegador (enlaces de la galería)
 # Sin Komga: bibliotecas en carpetas ("Nombre=/ruta;Otra=/ruta2"); si está puesto, no se usa Komga para nada
 CARPETAS = os.environ.get("CARPETAS", "").strip()
+SUELTOS = os.environ.get("CARPETA_SUELTOS", "").strip().strip("/\\")     # tomos sueltos: <biblioteca>/<SUELTOS>/
 USUARIO = os.environ.get("ENVIO_USUARIO", "")
 CLAVE = os.environ.get("ENVIO_CLAVE", "")
 PUERTO = int(os.environ.get("ENVIO_PUERTO") or "8796")
@@ -99,7 +100,8 @@ CAR = None
 if CARPETAS and not MODO_CONFIG:
     import carpetas
     import lectoras
-    CAR = carpetas.Carpetas(CARPETAS, CACHE, BD.tabla("huellas_disco"), lectoras=lectoras.Lectoras(ESTADO / "lectoras.json"))
+    CAR = carpetas.Carpetas(CARPETAS, CACHE, BD.tabla("huellas_disco"), lectoras=lectoras.Lectoras(ESTADO / "lectoras.json"),
+                              sueltos=SUELTOS)
 
 app = Flask(__name__, static_folder=None)
 http = requests.Session()
@@ -985,7 +987,7 @@ def aplicar_en_komga(destino, info):
     s = None
     for _ in range(40):
         time.sleep(15)
-        s = next((x for x in komga("series", search=Path(destino).name, unpaged="true")["content"]
+        s = next((x for x in komga("series", search=Path(destino).stem, unpaged="true")["content"]
                   if x["url"].rstrip("/") == ruta and x["booksCount"]), None)
         if s:
             break

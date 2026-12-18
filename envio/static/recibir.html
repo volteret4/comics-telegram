@@ -85,13 +85,14 @@ $("#volver").onclick = () => { if (history.state && history.state.ficha) history
 addEventListener("popstate", () => { if (!(history.state && history.state.ficha)) verLista(); });
 
 // ---------------------------------------------------------------- estado y lectura
-let tEstado;
+let tEstado, SUELTOS = "";
 async function estado() {
   clearTimeout(tEstado);
   const [t, r] = await Promise.all([api("/api/estado").catch(e => ({telegram: {ok: false, error: e.message}})),
                                     api("/api/r/estado").catch(() => null)]);
   ponerBiblioteca(t);
   if (r) {
+    SUELTOS = r.sueltos || "";
     FUENTES = r.fuentes;
     const sel = $("#fuente"), v = sel.value;
     sel.innerHTML = '<option value="">Todos los canales</option>' +
@@ -182,12 +183,28 @@ function pintar() {
           ${i.descargado ? '<span class="enviado">✓</span> ' : ""}${esc(i.nombre)} <span class="mute">${mib(i.bytes)}</span></label>`).join("")}</div>
       <div class="fila" style="margin-top:12px">
         <select id="biblioteca" data-f="${esc(F.id)}"><option value="" ${antes ? "" : "selected"} disabled>¿A qué carpeta?</option>${(BIBLIOTECAS || []).map(b => `<option value="${esc(b.id)}" ${b.id === antes ? "selected" : ""}>${esc(NOTA[b.nombre.toLowerCase()] || b.nombre)}</option>`).join("")}</select>
-        <span class="mute">/ Telegram /</span>
+        <span class="mute" id="sep_c">/ Telegram /</span>
         <input type="text" id="carpeta" value="${esc(F.carpeta)}" style="flex:1;min-width:160px"></div>
+      ${SUELTOS ? `<label class="fila" id="suelto_l" title="Un solo archivo: va a la carpeta de tomos sueltos, sin carpeta propia (como los one-shots de Komga)">
+        <input type="checkbox" id="suelto"> Tomo suelto: a «${esc(SUELTOS)}», sin carpeta propia</label>` : ""}
       <div class="fila"><button class="pri" id="descargar">Descargar</button><span class="mute">${BIB === "Komga" ? "Komga escaneará la biblioteca al acabar." : "Va a la carpeta de la biblioteca, con su portada y su ficha."}</span></div>`
       : '<p class="mute">Esta ficha no tiene archivos (solo el anuncio).</p>'}
     </section>`;
   if ($("#buscar_datos")) $("#buscar_datos").onclick = buscarDatos;
+  if ($("#suelto")) {          // solo con un archivo marcado; marcado, no hace falta la carpeta de la serie
+    const ver = () => {
+      const uno = [...document.querySelectorAll(".arch")].filter(c => c.checked).length === 1;
+      $("#suelto_l").hidden = !uno;
+      const s = uno && $("#suelto").checked;
+      $("#carpeta").hidden = s; $("#sep_c").textContent = s ? "/ " + SUELTOS + " /" : "/ Telegram /";
+    };
+    $("#suelto").onchange = ver;
+    document.querySelectorAll(".arch").forEach(c => c.addEventListener("change", ver));
+    ["#todos", "#ninguno", "#pendientes"].forEach(k => $(k) && $(k).addEventListener("click", () => setTimeout(ver)));
+    $("#suelto").checked = F.items.filter(i => "archivo" in i).length === 1 && !!(F.datos && /one.?shot|tomo único|novela gráfica/i.test(
+      [F.datos.formato, F.datos.tipo].join(" ")));
+    ver();
+  }
   $("#vigilar_esta").onclick = () => verVigilante({texto: (F.datos && F.datos.titulo) || F.titulo, fuente: F.fuente, carpeta: F.carpeta});
   if (!F.datos && !pintar.esperando) {   // se está buscando en segundo plano: mirar otra vez en un rato
     pintar.esperando = setTimeout(async () => { pintar.esperando = null; const id = F.id;
@@ -245,7 +262,8 @@ async function descargar() {
   b.disabled = true;
   try {
     const r = await api("/api/r/descargar", {method: "POST", body: JSON.stringify({
-      ficha: F.id, archivos: ids, biblioteca: $("#biblioteca").value, carpeta: $("#carpeta").value})});
+      ficha: F.id, archivos: ids, biblioteca: $("#biblioteca").value, carpeta: $("#carpeta").value,
+      suelto: !!($("#suelto") && $("#suelto").checked && ids.length === 1)})});
     b.textContent = "En cola ✓"; vigilar();
   } catch (e) { alert(e.message); b.disabled = false; }
 }

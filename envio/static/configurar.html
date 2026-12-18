@@ -164,6 +164,7 @@ const PASOS = {
         <p>Añade la carpeta (o carpetas) donde guardas los cómics. Cada una es una biblioteca y, dentro, cada carpeta es una serie.</p>
         <ul class="lista-c" id="lista_c"></ul><button id="anadir">+ Añadir carpeta…</button>
         ${recibe() ? `<p class="nota" style="margin-top:14px">Lo que bajes de Telegram irá a una subcarpeta «Telegram» de la biblioteca que elijas.</p>` : ""}
+        ${campoSueltos()}
         <div style="margin-top:18px"><b>Desde tus apps lectoras</b> (Moon+ Reader, ReadEra, Mihon)
         <p class="nota">Usa la copia que exportan (Moon+: Ajustes › Copia de seguridad, un .mrstd; ReadEra: Ajustes ›
         Copia de seguridad, un .bak; Mihon y parecidas: Más › Copia de seguridad, un .tachibk): propone sus carpetas y
@@ -228,7 +229,7 @@ const PASOS = {
       return `<h2>Conectar con Komga</h2>` +
         campo("komga_url", "Dirección", "http://localhost:25600 · http://192.168.1.50:25600") +
         campo("komga_key", "Clave de API", "En Komga: menú de tu cuenta › Claves de API › crear", {tipo: "password", secreto: "KOMGA_API_KEY"}) +
-        `<button id="probar_k">Probar la conexión</button> <span id="estado_k"></span><div id="rutas_k"></div>`;
+        `<button id="probar_k">Probar la conexión</button> <span id="estado_k"></span><div id="rutas_k"></div>` + campoSueltos(true);
     },
     montar() {
       $("#probar_k").onclick = () => this.probar();
@@ -493,6 +494,15 @@ function abrirOpcion(k) {
   scrollTo(0, 0);
 }
 
+// Carpeta de tomos sueltos (como el «directorio de one-shots» de Komga): un nombre, dentro de cada biblioteca
+function campoSueltos(komga) {
+  return `<div style="margin-top:18px">` + campo("sueltos", "Carpeta de tomos sueltos <small class=\"nota\">(opcional)</small>", "Sueltos") +
+    `<p class="nota">Una carpeta dentro de cada biblioteca para libros y cómics de un solo tomo, que no son colección:
+    cada archivo es una serie aparte. ${komga ? "Pon el mismo nombre en Komga (biblioteca › Editar › Opciones › Directorio de one-shots)." :
+    "Es como el «directorio de one-shots» de Komga."} Al bajar de Telegram un solo archivo se puede mandar allí.
+    Vacía: los archivos sueltos en la raíz de la biblioteca ya cuentan así.</p></div>`;
+}
+
 function lista() {
   const l = INFO.primera_vez ? ["bienvenida"] : [];
   l.push("que", "biblio", d.biblio === "komga" ? "komga" : "carpetas", "codigos", "sesion");
@@ -558,7 +568,7 @@ async function iniciar() {
     komga_url: v.KOMGA_URL || "http://localhost:25600", komga_key: "", komga_libs: null,
     rutas: Object.fromEntries((v.KOMGA_RUTAS || "").split(";").filter(x => x.includes("=")).map(x => { const i = x.indexOf("="); return [x.slice(0, i), x.slice(i + 1)]; })),
     api_id: v.TG_API_ID || "", api_hash: "", cuenta: INFO.cuenta,
-    gemini: "", google_books: "", bot: "",
+    gemini: "", google_books: "", bot: "", sueltos: v.CARPETA_SUELTOS || "",
     acceso: v.ENVIO_HOST && !["127.0.0.1", "localhost", "::1"].includes(v.ENVIO_HOST) ? "red" : "local",
     usuario: v.ENVIO_USUARIO || "", contrasena: "",
     datos: INFO.datos,

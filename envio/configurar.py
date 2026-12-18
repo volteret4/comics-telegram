@@ -315,6 +315,8 @@ def montar(app, *, modo_config, tg, reiniciar, parar, con_clave):
                 return jsonify({"error": "Falta la clave de API de Komga."})
             val.update(CARPETAS="", KOMGA_URL=(d.get("komga_url") or "").strip().rstrip("/"), KOMGA_API_KEY=key,
                        KOMGA_RUTAS=";".join(f"{k}={v}" for k, v in (d.get("rutas") or {}).items() if v.strip()))
+        # tomos sueltos: una subcarpeta de cada biblioteca (como el directorio de one-shots de Komga)
+        val.update(CARPETA_SUELTOS=re.sub(r"[;=\\/]|\.\.", " ", d.get("sueltos") or "").strip())
         val.update(GEMINI_API_KEY=secreto("GEMINI_API_KEY", d.get("gemini")),
                    GOOGLE_BOOKS_API_KEY=secreto("GOOGLE_BOOKS_API_KEY", d.get("google_books")))
         if "recibir" in modos:

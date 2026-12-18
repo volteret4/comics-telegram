@@ -5,7 +5,8 @@ así el resto del programa no distingue una de otra.
 
 - Biblioteca: cada carpeta de CARPETAS ("Nombre=/ruta;Otra=/otra/ruta", o solo "/ruta": se llama como la carpeta).
 - Serie: cada carpeta con cómics directamente dentro, a cualquier profundidad. Un archivo suelto en la raíz de una
-  biblioteca es una serie de un solo tomo (como los one-shots de Komga).
+  biblioteca, o en su carpeta de tomos sueltos (CARPETA_SUELTOS, p. ej. «Sueltos»), es una serie de un solo tomo
+  (como los one-shots de Komga y su «directorio de one-shots»).
 - Datos de la serie, por orden: .ficha.json (los escribe esta web: sinopsis corregida, autores y datos de
   «Recibir»), series.json (formato Mylar, el que lee Komga), el ComicInfo.xml de dentro del primer .cbz y lo que
   saben las apps lectoras importadas (lectoras.py: Moon+ Reader, ReadEra).
@@ -87,7 +88,7 @@ def no_encontrado(que):
 
 
 class Carpetas:
-    def __init__(self, definicion, cache, huellas=None, lectoras=None):
+    def __init__(self, definicion, cache, huellas=None, lectoras=None, sueltos=""):
         """definicion: valor de CARPETAS; cache: carpeta para miniaturas; huellas: tabla (almacen.Tabla) opcional
         donde guardar las huellas de los archivos entre arranques."""
         self.libs = []
@@ -104,6 +105,7 @@ class Carpetas:
         self.cache.mkdir(parents=True, exist_ok=True)
         self.huellas = huellas
         self.lectoras = lectoras        # lectoras.Lectoras, o None
+        self.sueltos = (sueltos or "").strip().strip("/\\")     # subcarpeta de tomos sueltos («Sueltos»), o ""
         self._indice, self._hora = None, 0
         self._cerrojo = threading.Lock()
         self.herramientas = buscar_herramientas()
@@ -132,9 +134,9 @@ class Carpetas:
                 if not comics:
                     continue
                 c = Path(carpeta)
-                grupos = [[a] for a in comics] if c == raiz else [comics]     # sueltos en la raíz: uno por serie
+                unico = c == raiz or (self.sueltos and c == raiz / self.sueltos)
+                grupos = [[a] for a in comics] if unico else [comics]     # tomos sueltos: uno por serie
                 for grupo in grupos:
-                    unico = c == raiz
                     clave = str((c / grupo[0]) if unico else c)
                     sid = "s" + _id(lib["id"], clave)
                     s = {"id": sid, "libraryId": lib["id"], "url": clave, "carpeta": str(c), "oneshot": unico,
@@ -446,8 +448,8 @@ class Carpetas:
         """Lo que «Recibir» sabe de una descarga (datos, autores, sinopsis, fecha) a la ficha de su carpeta.
         Solo rellena lo vacío."""
         self.olvidar()
-        s = next((s for s in self.indice()["series"].values()
-                  if not s["oneshot"] and Path(s["carpeta"]) == Path(destino)), None)
+        s = next((s for s in self.indice()["series"].values()       # destino: la carpeta, o el archivo de un tomo suelto
+                  if Path(s["url"]) == Path(destino)), None)
         if not s:
             return "la carpeta aún no tiene archivos"
         d, f = info.get("datos") or {}, self.ficha(s)

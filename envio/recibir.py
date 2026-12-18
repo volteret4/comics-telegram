@@ -21,7 +21,10 @@ archivos nuevos de una ficha que casa, avisa y, si se pide, la descarga sola a u
 Los avisos los manda un bot (VIGILANTE_BOT_TOKEN, de @BotFather; a ti, o a VIGILANTE_CHAT si se pone: hay que
 abrir el bot y pulsar Iniciar una vez); sin bot van a tus «Mensajes guardados» con tu cuenta.
 
-Variables: RECIBIR_CARPETA (Telegram), RECIBIR_INICIO (mensajes que se leen la primera vez de cada fuente,
+Un tomo suelto (un solo archivo, marcado así al bajarlo) va a <biblioteca>/<CARPETA_SUELTOS>/, con su portada al
+lado (<archivo>.jpg), como los one-shots de Komga.
+
+Variables: RECIBIR_CARPETA (Telegram), CARPETA_SUELTOS (vacía: no hay), RECIBIR_INICIO (mensajes que se leen la primera vez de cada fuente,
 2000), RECIBIR_CADA (minutos entre lecturas automáticas, 60; 0 = solo a mano).
 Datos en ~/.local/state/comics_envio/comics.db (la misma base que el envío): fuentes, mensajes, descargas y
 fichas de datos. La base se puede reducir desde la web («Canales…» › Base de datos): borra los mensajes más
@@ -44,6 +47,7 @@ from flask import Response, abort, jsonify, request, send_file
 EXT = {".cbz", ".cbr", ".cb7", ".cbt", ".pdf", ".epub", ".zip", ".rar", ".7z"}
 SOLO_VOLUMEN = re.compile(r"^\W*vol(?:umen|ume)?\.?\s*0*(\d+)\W*$", re.I)
 CARPETA = os.environ.get("RECIBIR_CARPETA", "Telegram")
+SUELTOS = os.environ.get("CARPETA_SUELTOS", "").strip().strip("/\\")   # un tomo suelto va a <biblioteca>/<SUELTOS>/
 INICIO = int(os.environ.get("RECIBIR_INICIO") or "2000")
 CADA = int(os.environ.get("RECIBIR_CADA") or "60")
 DATOS_PAUSA = int(os.environ.get("RECIBIR_DATOS_PAUSA") or "10")
@@ -393,6 +397,7 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
             raise RuntimeError("esa fuente ya no está en la lista")
         destino = Path(t["destino"])
         destino.mkdir(parents=True, exist_ok=True)
+        final = None
         total = sum(a["bytes"] for a in t["archivos"]) or 1
         hecho = 0
         ent = cl.ejecutar(cl.cliente.get_entity(f["chat"]), 120)
@@ -421,7 +426,7 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
             hecho += a["bytes"]
             t["progreso"] = hecho / total
             DESCARGAS.put(f"{t['fuente']}/{a['archivo']}", {"ruta": str(final), "fecha": time.strftime("%Y-%m-%d %H:%M")})
-        portada = destino / "cover.jpg"
+        portada = final.with_suffix(".jpg") if t.get("suelto") and final else destino / "cover.jpg"
         if not portada.exists() and (t.get("foto") or t.get("portada_url")):
             try:      # la foto del mensaje y, si no la hay, la de la ficha de datos (Open Library, AniList…)
                 portada.write_bytes(foto_de(t["fuente"], t["foto"]).read_bytes() if t.get("foto")
@@ -436,7 +441,8 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
             return
         x = buscar_ficha_o_nada(t["ficha"])
         if aplicar_komga and x:
-            threading.Thread(target=aplicar_en_komga, args=(t, destino, info_komga(x)), daemon=True).start()
+            threading.Thread(target=aplicar_en_komga, args=(t, final if t.get("suelto") and final else destino,
+                                                            info_komga(x)), daemon=True).start()
 
     def fecha_pie(texto):
         """«2015», «03/2015», «12-03-2015», «2015-03», «marzo de 2015»… -> AAAA[-MM[-DD]]."""
@@ -591,13 +597,14 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
     def bajar_imagen(url):
         return metadatos.bajar_imagen(url)
 
-    def poner_descarga(x, biblioteca, carpeta, archivos):
+    def poner_descarga(x, biblioteca, carpeta, archivos, suelto=False):
         b = next((b for b in bibliotecas() if b["id"] == biblioteca), None)
         if not b:
             raise RuntimeError("esa biblioteca ya no está (o no está en este disco)")
-        destino = Path(b["carpeta"]) / CARPETA / nombre_seguro(carpeta or x["titulo"])
+        suelto = bool(suelto and SUELTOS and len(archivos) == 1)
+        destino = Path(b["carpeta"]) / SUELTOS if suelto else Path(b["carpeta"]) / CARPETA / nombre_seguro(carpeta or x["titulo"])
         t = {"id": uuid.uuid4().hex[:8], "ficha": x["id"], "fuente": x["fuente"], "titulo": x["titulo"],
-             "archivos": archivos, "foto": x["foto"], "destino": str(destino), "biblioteca": b["id"],
+             "archivos": archivos, "foto": x["foto"], "destino": str(destino), "biblioteca": b["id"], "suelto": suelto,
              "portada_url": (DATOS.get(clave_datos(x)) or {}).get("portada"),
              "estado": "en cola", "fase": "", "progreso": 0, "creado": time.time()}
         trabajos[t["id"]] = t
@@ -657,7 +664,7 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
         for f in fs:
             c = clave(f)
             f["clave"], f["leido"], f["mensajes"] = c, LECTURAS.get(c, {}).get("leido"), MENSAJES.cuantos(c)
-        return jsonify({"fuentes": fs, "lectura": lect, "carpeta": CARPETA, "cada": CADA,
+        return jsonify({"fuentes": fs, "lectura": lect, "carpeta": CARPETA, "sueltos": SUELTOS, "cada": CADA,
                         "datos": datos_estado | {"limite": DATOS_DIA, "hechas": len(todos_datos()),
                                                  "gemini": bool(os.environ.get("GEMINI_API_KEY"))}})
 
@@ -772,7 +779,7 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
         archivos = [i for i in x["items"] if "archivo" in i and i["archivo"] in quiero]
         if not archivos:
             return jsonify({"error": "no hay archivos marcados"}), 400
-        t = poner_descarga(x, b["id"], d.get("carpeta") or x["titulo"], archivos)
+        t = poner_descarga(x, b["id"], d.get("carpeta") or x["titulo"], archivos, suelto=d.get("suelto"))
         return jsonify({"id": t["id"], "destino": t["destino"]})
 
     @app.post("/api/r/trabajos/<tid>/parar")

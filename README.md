@@ -14,6 +14,9 @@ carpetas, una por serie.
 - **Datos y portadas**: en la ficha de una serie, «Buscar datos y portada» enseña lo que tienen Open Library,
   AniList, Google Books y ComicVine (con portada) para elegir. Recibir hace las fichas solo. Open Library y AniList
   no piden clave; Gemini (clasifica género, edad…) y Google Books piden una clave **gratuita** (Ajustes › Datos, portadas y avisos).
+- **Tomos sueltos**: en Ajustes › Biblioteca, una carpeta dentro de cada biblioteca (p. ej. «Sueltos») para libros y
+  cómics de un solo tomo: cada archivo es una serie, como el «directorio de one-shots» de Komga (con Komga, pon el
+  mismo nombre allí). Al bajar de Telegram un solo archivo, «Tomo suelto» lo deja ahí, con su portada al lado.
 - **Apps lectoras** (Moon+ Reader, ReadEra, Mihon y sus parientes: Kahon, TachiyomiSY, J2K, Komikku): en
   Ajustes › Biblioteca se importa la copia que exportan (.mrstd, .bak, .tachibk). Las series de Mihon se emparejan
   por título y dan autores, dibujantes, sinopsis, géneros, estado, categorías (como etiquetas) y leídos.
