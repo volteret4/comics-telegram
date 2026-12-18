@@ -93,6 +93,19 @@ header.portada { background: var(--papel); border-bottom: 1px solid var(--linea)
 .indice-pasos ol { margin: 8px 0; }
 .indice-pasos a { color: var(--suave); }
 .indice-pasos a.aqui { color: var(--acento); font-weight: 700; }
+header.portada { padding-bottom: 0; }
+header.portada .pestanas { margin: 22px 0 -1px; border-bottom: 0; }
+header.portada .pestanas a.aqui { background: var(--fondo); }
+.capturas { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 22px; margin: 30px 0 50px; }
+.capturas figure { margin: 0; }
+.capturas img { width: 100%; display: block; border: 1px solid var(--linea); border-radius: 10px; cursor: zoom-in;
+  box-shadow: 0 6px 20px -12px rgba(0,0,0,.35); background: var(--papel); }
+.capturas figcaption { color: var(--suave); font-size: 0.93rem; margin-top: 8px; }
+.cargando { color: var(--suave); grid-column: 1 / -1; padding: 30px 0; }
+#grande { border: 0; padding: 0; background: transparent; max-width: 96vw; max-height: 96vh; cursor: zoom-out; }
+#grande::backdrop { background: rgba(0,0,0,.8); }
+#grande img { max-width: 96vw; max-height: 90vh; display: block; border-radius: 8px; }
+#grande p { color: #fff; text-align: center; margin: 8px 0 0; }
 footer { color: var(--suave); font-size: 0.9rem; padding: 24px 0 50px; border-top: 1px solid var(--linea); }
 </style>
 </head>
@@ -121,16 +134,21 @@ const NOMBRES = {
 };
 
 // ------------------------------------------------------------------ portada
-function portada() {
+function portada(pestana = "sirve") {
   const g = JSON.parse(localStorage.getItem("eleccion") || "{}");
-  document.title = "Komga ⇄ Telegram · Tutorial de instalación";
+  document.title = (pestana === "capturas" ? "Capturas" : "Para qué sirve") + " · Komga ⇄ Telegram";
   $("#app").innerHTML = `
   <header class="portada"><div class="ancho">
     <h1>Komga <span class="flecha">⇄</span> Telegram</h1>
+    <nav class="pestanas">
+      <a href="#/" class="${pestana === "sirve" ? "aqui" : ""}">Para qué sirve</a>
+      <a href="#/capturas" class="${pestana === "capturas" ? "aqui" : ""}">Capturas</a>
+    </nav>
   </div></header>
+  ${pestana === "capturas" ? `<main class="ancho"><div id="capturas" class="capturas"><p class="cargando">Cargando…</p></div></main>
+  <dialog id="grande" onclick="this.close()"><img alt=""><p></p></dialog>` : `
   <main class="ancho">
-    <h2 style="margin-top:34px">Para qué sirve</h2>
-    <div class="dos">
+    <div class="dos" style="margin-top:30px">
       <div class="caja"><h3>Comic → Telegram</h3>
         <p>Eliges una serie de tu biblioteca y la manda a un grupo, canal o tema de Telegram: una foto con con metadata.</p></div>
       <div class="caja"><h3>Telegram → Comic</h3>
@@ -161,12 +179,40 @@ function portada() {
       <button class="btn apagado grande" data-so="web">Web paso a paso</button>
       <a class="btn apagado grande" href="#/comandos">Dame los comandos</a>
     </div>
-  </main>
+  </main>`}
   <footer><div class="ancho">Código: <a href="${REPO}">${REPO.replace("https://", "")}</a></div></footer>`;
+  if (pestana === "capturas") return capturas();
   document.querySelectorAll("[data-so]").forEach(b => b.onclick = () => {
     const bib = document.querySelector("input[name=bib]:checked").value, ver = document.querySelector("input[name=ver]:checked").value;
     localStorage.setItem("eleccion", JSON.stringify({bib, ver}));
     location.hash = `#/${b.dataset.so}/${bib}/${ver}/1`;
+  });
+}
+
+// ------------------------------------------------------------------ capturas (las imágenes de docs/img, en orden de nombre)
+// GitHub Pages no lista carpetas: la lista sale de la API de GitHub. El pie es el nombre del archivo
+// («02-enviar-una-serie.png» → «Enviar una serie»).
+const IMG = /\.(png|jpe?g|webp|gif|avif)$/i;
+function pie(nombre) {
+  const t = nombre.replace(IMG, "").replace(/^\d+[\s._-]*/, "").replace(/[_-]+/g, " ").trim();
+  return t ? t[0].toUpperCase() + t.slice(1) : "";
+}
+async function capturas() {
+  const caja = $("#capturas");
+  let lista = [];
+  try {
+    const r = await fetch("https://api.github.com/repos/volteret4/comics-telegram/contents/docs/img");
+    if (r.ok) lista = (await r.json()).filter(f => f.type === "file" && IMG.test(f.name)).map(f => f.name);
+  } catch {}
+  lista.sort((a, b) => a.localeCompare(b, "es", {numeric: true}));
+  if (!lista.length) { caja.innerHTML = `<p class="cargando">Aún no hay capturas.</p>`; return; }
+  caja.innerHTML = lista.map(n => `<figure><img src="img/${encodeURIComponent(n)}" alt="${esc(pie(n))}" loading="lazy">
+    ${pie(n) ? `<figcaption>${esc(pie(n))}</figcaption>` : ""}</figure>`).join("");
+  caja.querySelectorAll("img").forEach(im => im.onclick = () => {
+    const d = $("#grande");
+    d.querySelector("img").src = im.src;
+    d.querySelector("p").textContent = im.alt;
+    d.showModal();
   });
 }
 
@@ -626,6 +672,7 @@ function ruta() {
   const k = location.hash.match(/^#\/comandos(?:\/(unix|windows))?$/);
   if (m) pasoPagina(m[1], m[2], m[3], +m[4]);
   else if (location.hash === "#/app") appWindows();
+  else if (location.hash === "#/capturas") portada("capturas");
   else if (k) comandos(k[1] || (/Windows/i.test(navigator.userAgent) ? "windows" : "unix"));
   else portada();
   scrollTo(0, 0);
