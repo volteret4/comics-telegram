@@ -72,6 +72,11 @@ header.portada { background: var(--papel); border-bottom: 1px solid var(--linea)
 .cmd h3 { margin: 26px 0 2px; font-size: 1.02rem; }
 .cmd p { margin: 2px 0; color: var(--suave); font-size: 0.93rem; }
 .btn[disabled] { opacity: 0.4; cursor: default; }
+.btn.apagado { background: var(--papel); color: var(--suave); border: 1px solid var(--linea);
+  transition: color .15s, border-color .15s, background .15s, box-shadow .15s; }
+.btn.apagado:hover, .btn.apagado:focus-visible { color: var(--tinta); border-color: var(--acento); background: var(--acento-suave);
+  box-shadow: 0 2px 10px -4px var(--acento); outline: none; }
+.botones-so .btn { flex: 1 1 180px; justify-content: center; }
 
 /* pasos */
 .barra-sup { background: var(--papel); border-bottom: 1px solid var(--linea); position: sticky; top: 0; z-index: 5; }
@@ -110,7 +115,7 @@ function verBat(d) {
     .catch(() => c.textContent = "No se ha podido cargar: ábrelo con el Bloc de notas.");
 }
 const NOMBRES = {
-  so: {windows: "Windows", unix: "Linux o Mac"},
+  so: {windows: "Windows", unix: "Linux o Mac", web: "Linux o Mac, con el navegador"},
   bib: {komga: "con Komga", carpetas: "con carpetas"},
   ver: {enviar: "Comic → Telegram", recibir: "Telegram → Comic", ambas: "las dos versiones"},
 };
@@ -137,7 +142,7 @@ function portada() {
     <div class="eleccion"><b>¿Dónde tienes tus cómics?</b>
       <div class="opciones">
         <label><input type="radio" name="bib" value="carpetas" ${g.bib !== "komga" ? "checked" : ""}>En carpetas
-          <small>Una carpeta por serie con sus .cbz, .cbr o .pdf. No hace falta nada más.</small></label>
+          <small>Una carpeta por serie con sus .cbz, .cbr o .pdf.</small></label>
         <label><input type="radio" name="bib" value="komga" ${g.bib === "komga" ? "checked" : ""}>En Komga
           <small>Ya tienes un servidor Komga con tu biblioteca.</small></label>
       </div></div>
@@ -151,27 +156,10 @@ function portada() {
           <small>Se instalan juntas; luego usas lo que quieras.</small></label>
       </div></div>
     <div class="botones-so">
-      <button class="btn pri grande" data-so="windows">Windows paso a paso</button>
-      <button class="btn pri grande" data-so="unix">Linux|Mac paso a paso</button>
-      <a class="btn sec grande" href="#/comandos">Dame los comandos</a>
-    </div>
-    <div class="caja" style="margin-top:22px">
-      <h3>¿Windows y prefieres no complicarte? Instalador fácil</h3>
-      <p>Un solo archivo que lo hace todo: instala Python si falta, descarga el programa y abre en tu navegador un
-        asistente que te pregunta lo necesario paso a paso, entra en tu Telegram y deja la web funcionando sola,
-        también al encender el ordenador.</p>
-      <ol>
-        <li><a href="Instalador-Comics-Telegram.bat" download><b>Descarga el instalador</b></a> y ábrelo con doble clic.</li>
-        <li>Si Windows avisa «Windows protegió su PC», pulsa <b>Más información › Ejecutar de todas formas</b>
-          (sale con cualquier programa que no venga de una tienda).</li>
-        <li>Sigue el asistente en el navegador. Para cambiar algo más adelante: <b>Ajustes</b>, arriba en la web.
-          Volver a abrir el instalador lo actualiza sin borrar tu configuración.</li>
-      </ol>
-      <details ontoggle="verBat(this)"><summary>¿Qué hace exactamente? Léelo antes de abrirlo</summary>
-        <p>No es un programa: es un archivo de texto con órdenes de Windows. Puedes leerlo con el Bloc de notas
-          (botón derecho › Abrir con › Bloc de notas). Este es su contenido entero:</p>
-        <pre><code>Cargando…</code></pre>
-      </details>
+      <button class="btn apagado grande" data-so="windows">Windows paso a paso</button>
+      <a class="btn apagado grande" href="#/app">Windows App</a>
+      <button class="btn apagado grande" data-so="web">Web paso a paso</button>
+      <a class="btn apagado grande" href="#/comandos">Dame los comandos</a>
     </div>
   </main>
   <footer><div class="ancho">Código: <a href="${REPO}">${REPO.replace("https://", "")}</a></div></footer>`;
@@ -194,8 +182,8 @@ const PASOS = [
       <b>la carpeta del programa</b>: todos los pasos siguientes se hacen dentro de ella.</li>
   </ol>
   <div class="nota"><p>No la pongas dentro de OneDrive si puedes evitarlo: a veces bloquea archivos mientras se usan.</p></div>
-  <div class="nota"><p>¿Prefieres que se haga solo? En la <a href="#/">portada</a> está el <b>instalador fácil</b>, que hace
-    todos estos pasos con ventanas.</p></div>` : `
+  <div class="nota"><p>¿Prefieres que se haga solo? El <a href="#/app"><b>instalador fácil</b></a> hace todos estos pasos
+    y la configuración sigue en el navegador.</p></div>` : `
   <p>Abre una <b>terminal</b> (en Mac: <em>Aplicaciones › Utilidades › Terminal</em>) y copia esto:</p>
   ${cod("cd ~ && git clone https://github.com/volteret4/comics-telegram.git && cd comics-telegram")}
   <p>Si te dice que no conoce <code>git</code>: en Mac acepta la instalación que te ofrece; en Linux, instálalo
@@ -465,6 +453,74 @@ const PASOS = [
   <p>¿Otro problema? Avísalo en <a href="${REPO}/issues">${REPO.replace("https://", "")}/issues</a>, sin pegar tus claves.</p>`}},
 ];
 
+// ------------------------------------------------------------------ Web paso a paso (Linux o Mac: lo justo en la terminal, lo demás en el navegador)
+const PASO = t => PASOS.find(p => p.t === t);
+const PASOS_WEB = [
+  PASO("Descargar el programa"),
+  PASO("Instalar Python"),
+  PASO("Programas para las portadas"),
+  {t: "Instalar el programa", h: c => `
+  <p>En la terminal, dentro de la carpeta del programa:</p>
+  ${cod("cd ~/comics-telegram && ./instalar.sh")}
+  <p>Prepara un entorno de Python solo para el programa (la carpeta <code>.venv</code>) e instala lo que necesita. Tarda
+    uno o dos minutos.</p>
+  <p>Si dice «Permiso denegado»: <code>chmod +x *.sh *.command</code> y repite.</p>`},
+  {t: "Configurar en el navegador", h: c => `
+  ${cod("cd ~/comics-telegram && .venv/bin/python abrir.py")}
+  <p>La web se pone en marcha en segundo plano y se abre en el navegador (<code>http://localhost:8796</code>) con un
+    asistente que te pregunta cada dato con ejemplos. Ten a mano:</p>
+  <ul>
+    <li>Tu teléfono con Telegram: el código que te llega se escribe en la propia página.</li>
+    ${c.komga ? "<li>La dirección de Komga y una clave de API (en Komga: menú de tu cuenta › Claves de API).</li>" : "<li>Las carpetas donde tienes tus cómics.</li>"}
+    <li>Unos 10 minutos.</li>
+  </ul>
+  <p>Al terminar deja la web funcionando y, si quieres, que arranque sola al entrar en el ordenador.
+    Tu configuración y la sesión de Telegram se guardan en <code>~/.local/state/comics_envio</code>; en el asistente puedes
+    elegir otra carpeta.</p>
+  <div class="nota"><p>El asistente solo funciona desde el propio ordenador. Si no se abre el navegador, entra tú en
+    <code>http://localhost:8796</code>.</p></div>`},
+  {t: "Usarla", h: c => `
+  <ul>
+    <li><b>Abrirla</b>: en Linux, «Cómics Telegram» en el menú de aplicaciones; en cualquier sistema, el mismo comando:
+      ${cod("cd ~/comics-telegram && .venv/bin/python abrir.py")}</li>
+    <li><b>Cambiar la configuración o pararla</b>: <b>Ajustes</b>, arriba en la web.</li>
+    <li><b>Actualizar</b> (tu configuración, la sesión y los datos no se tocan):
+      ${cod("cd ~/comics-telegram && git pull && ./instalar.sh")}</li>
+  </ul>
+  <p>¿Algún problema? Mira <code>web.log</code> en la carpeta de datos, o avísalo en
+    <a href="${REPO}/issues">${REPO.replace("https://", "")}/issues</a>, sin pegar tus claves.</p>`},
+];
+
+// ------------------------------------------------------------------ Windows App (instalador fácil)
+function appWindows() {
+  document.title = "Instalador fácil para Windows · Komga ⇄ Telegram";
+  $("#app").innerHTML = `
+  <div class="barra-sup"><div class="ancho"><a class="inicio" href="#/">Komga ⇄ Telegram</a>
+    <span class="eleg">Windows App</span></div></div>
+  <main class="ancho" style="padding-bottom:60px">
+    <div class="caja" style="margin-top:30px">
+      <h3>¿Windows y prefieres no complicarte? Instalador fácil</h3>
+      <p>Un solo archivo que lo hace todo: instala Python si falta, descarga el programa y abre en tu navegador un
+        asistente que te pregunta lo necesario paso a paso, entra en tu Telegram y deja la web funcionando sola,
+        también al encender el ordenador.</p>
+      <ol>
+        <li><a href="Instalador-Comics-Telegram.bat" download><b>Descarga el instalador</b></a> y ábrelo con doble clic.</li>
+        <li>Si Windows avisa «Windows protegió su PC», pulsa <b>Más información › Ejecutar de todas formas</b>
+          (sale con cualquier programa que no venga de una tienda).</li>
+        <li>Sigue el asistente en el navegador. Para cambiar algo más adelante: <b>Ajustes</b>, arriba en la web.
+          Volver a abrir el instalador lo actualiza sin borrar tu configuración.</li>
+      </ol>
+      <details ontoggle="verBat(this)"><summary>¿Qué hace exactamente? Léelo antes de abrirlo</summary>
+        <p>No es un programa: es un archivo de texto con órdenes de Windows. Puedes leerlo con el Bloc de notas
+          (botón derecho › Abrir con › Bloc de notas). Este es su contenido entero:</p>
+        <pre><code>Cargando…</code></pre>
+      </details>
+    </div>
+    <nav class="nav-pasos"><a class="btn sec" href="#/">← Inicio</a></nav>
+  </main>`;
+  botonesCopiar();
+}
+
 // ------------------------------------------------------------------ solo los comandos
 const PS_ZIP = "cd $HOME; Invoke-WebRequest " + ZIP + " -OutFile ct.zip; Expand-Archive -Force ct.zip $env:TEMP\\ct; " +
   "New-Item -Force -ItemType Directory comics-telegram | Out-Null; " +
@@ -539,7 +595,7 @@ function botonesCopiar() {
 function pasoPagina(so, bib, ver, n) {
   const c = {so, bib, ver, win: so === "windows", komga: bib === "komga",
              env: ver !== "recibir", rec: ver !== "enviar"};
-  const pasos = PASOS.filter(p => !p.si || p.si(c));
+  const pasos = (so === "web" ? PASOS_WEB : PASOS).filter(p => !p.si || p.si(c));
   n = Math.min(Math.max(1, n), pasos.length);
   const p = pasos[n - 1], base = `#/${so}/${bib}/${ver}/`;
   document.title = `${n}. ${p.t} · Komga ⇄ Telegram`;
@@ -566,9 +622,10 @@ function pasoPagina(so, bib, ver, n) {
 }
 
 function ruta() {
-  const m = location.hash.match(/^#\/(windows|unix)\/(komga|carpetas)\/(enviar|recibir|ambas)\/(\d+)$/);
+  const m = location.hash.match(/^#\/(windows|unix|web)\/(komga|carpetas)\/(enviar|recibir|ambas)\/(\d+)$/);
   const k = location.hash.match(/^#\/comandos(?:\/(unix|windows))?$/);
   if (m) pasoPagina(m[1], m[2], m[3], +m[4]);
+  else if (location.hash === "#/app") appWindows();
   else if (k) comandos(k[1] || (/Windows/i.test(navigator.userAgent) ? "windows" : "unix"));
   else portada();
   scrollTo(0, 0);
