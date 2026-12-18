@@ -59,8 +59,10 @@ def tam(n):
 
 def buscar_herramientas():
     """7z (también 7za, 7zz de Mac y el 7-Zip de Windows aunque no esté en el PATH), bsdtar (en Mac, su tar),
-    unrar y pdftoppm."""
+    unrar y pdftoppm. En la app de Android, ninguno: lanzar procesos desde la app no es fiable."""
     h = {x: shutil.which(x) for x in ("7z", "7za", "7zz", "bsdtar", "unrar", "pdftoppm")}
+    if os.environ.get("COMICS_ANDROID") == "1":
+        return dict.fromkeys(h)
     if os.name == "nt" and not (h["7z"] or h["7za"]):
         for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")):
             p = Path(base or "") / "7-Zip" / "7z.exe"

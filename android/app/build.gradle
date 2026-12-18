@@ -54,6 +54,7 @@ chaquopy {
 		main {
 			// la web es la de siempre (envio/), sin copiarla: lo propio de Android está en src/main/python
 			srcDir '../../envio'
+			srcDir '../../scripts'      // metadatos.py, que importa recibir.py
 			exclude '**/.env', '**/__pycache__/**', '**/*.service', '**/*.session*'
 		}
 	}
