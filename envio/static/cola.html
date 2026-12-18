@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cómics · Cola</title>
 <link rel="stylesheet" href="/static/estilo.css">
+<script src="/static/filtros.js"></script>
 <style>
 /* Cola: los envíos (Enviar) y las descargas (Recibir) en una sola página, para seguirlos y pararlos. */
 #cola { max-width:900px; margin:0 auto; padding:16px 20px; }
@@ -17,7 +18,7 @@
 <body>
 <header>
   <h1>Cómics</h1>
-  <nav class="paginas"><a href="/">Enviar</a><a href="/recibir">Recibir</a><a href="/galeria">Galería</a><a href="/cola" class="aqui">Cola</a><a href="/configurar" title="Cambiar la configuración">Ajustes</a></nav>
+  <nav class="paginas"><a href="/" class="ico i-enviar" title="Enviar" aria-label="Enviar"></a><a href="/recibir" class="ico i-recibir" title="Recibir" aria-label="Recibir"></a><a href="/galeria" class="ico i-galeria" title="Galería" aria-label="Galería"></a><a href="/cola" class="ico i-cola aqui" title="Cola" aria-label="Cola"></a><a href="/configurar" class="ico i-ajustes" title="Ajustes (cambiar la configuración)" aria-label="Ajustes"></a></nav>
 </header>
 <main id="cola">
   <section id="sec_envios"><h3>Envíos a Telegram <span class="n" id="n_envios"></span></h3><div id="envios"></div></section>
@@ -35,7 +36,7 @@ async function api(ruta, op = {}) {
 }
 
 // envío: /api/trabajos (app.py); descarga: /api/r/trabajos (recibir.py)
-const TIPOS = {
+const COLAS = {
   envios: {api: "/api/trabajos", activo: ["en cola", "enviando"], enlace: t => "/#" + encodeURIComponent(t.serie),
            extra: t => `${t.destino ? ` <span class="mute">→ ${esc(t.destino)}</span>` : ""}${t.volumenes ? ` · ${t.volumenes} vol.` : ""}`},
   descargas: {api: "/api/r/trabajos", activo: ["en cola", "descargando"], enlace: t => "/recibir#" + encodeURIComponent(t.ficha),
@@ -44,7 +45,7 @@ const TIPOS = {
 let MODOS = ["enviar", "recibir"], tVer;
 
 function pintar(tipo, lista) {
-  const T = TIPOS[tipo], activos = lista.filter(t => T.activo.includes(t.estado)).length;
+  const T = COLAS[tipo], activos = lista.filter(t => T.activo.includes(t.estado)).length;
   $("#n_" + tipo).textContent = lista.length ? `· ${activos} en marcha o en cola` : "";
   $("#" + tipo).innerHTML = lista.length ? lista.map(t => `<div class="trab ${t.estado}">
     ${T.activo.includes(t.estado) ? `<button class="parar" data-tipo="${tipo}" data-id="${t.id}">Parar</button>` : ""}
@@ -59,12 +60,12 @@ async function ver() {
   let activos = 0;
   for (const [tipo, modo] of [["envios", "enviar"], ["descargas", "recibir"]]) {
     $("#sec_" + tipo).hidden = !MODOS.includes(modo);
-    if (MODOS.includes(modo)) activos += pintar(tipo, await api(TIPOS[tipo].api).catch(() => []));
+    if (MODOS.includes(modo)) activos += pintar(tipo, await api(COLAS[tipo].api).catch(() => []));
   }
   document.querySelectorAll("[data-id]").forEach(b => b.onclick = async () => {
     if (!confirm("¿Parar? Lo que esté a medias se pierde.")) return;
     b.disabled = true;
-    try { await api(TIPOS[b.dataset.tipo].api + "/" + b.dataset.id + "/parar", {method: "POST"}); } catch (e) { alert(e.message); }
+    try { await api(COLAS[b.dataset.tipo].api + "/" + b.dataset.id + "/parar", {method: "POST"}); } catch (e) { alert(e.message); }
     ver();
   });
   tVer = setTimeout(ver, activos ? 2000 : 8000);

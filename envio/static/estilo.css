@@ -103,6 +103,14 @@ nav.paginas { display:flex; gap:2px; padding:3px; background:var(--panel2); bord
 nav.paginas a { padding:5px 14px; border-radius:999px; text-decoration:none; color:var(--mute); font-size:14px; font-weight:500; white-space:nowrap; transition:color .15s, background .15s; }
 nav.paginas a:hover { color:var(--tx); }
 nav.paginas a.aqui { background:var(--panel); color:var(--tx); box-shadow:var(--sombra); }
+/* Pestañas como iconos monocromos (SVG en máscara: toman el color del texto); el nombre va en title y aria-label */
+nav.paginas a.ico { padding:6px 12px; line-height:0; }
+nav.paginas a.ico::before { content:""; display:inline-block; width:20px; height:20px; background:currentColor; -webkit-mask:var(--i) center/contain no-repeat; mask:var(--i) center/contain no-repeat; }
+.i-enviar { --i:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M22 2 11 13'/><path d='M22 2 15 22l-4-9-9-4z'/></svg>"); }
+.i-recibir { --i:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3v12'/><path d='m7 10 5 5 5-5'/><path d='M4 21h16'/></svg>"); }
+.i-galeria { --i:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='7' height='7' rx='1.5'/><rect x='14' y='3' width='7' height='7' rx='1.5'/><rect x='3' y='14' width='7' height='7' rx='1.5'/><rect x='14' y='14' width='7' height='7' rx='1.5'/></svg>"); }
+.i-cola { --i:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M9 6h12M9 12h12M9 18h12'/><circle cx='4' cy='6' r='1'/><circle cx='4' cy='12' r='1'/><circle cx='4' cy='18' r='1'/></svg>"); }
+.i-ajustes { --i:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1'/><circle cx='15' cy='6' r='2'/><circle cx='9' cy='12' r='2'/><circle cx='17' cy='18' r='2'/></svg>"); }
 
 .etq { display:inline-block; font-size:12px; font-weight:500; padding:1px 9px; border-radius:999px; background:var(--panel2); border:1px solid var(--borde); color:var(--mute); }
 .etq.ok { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 40%, transparent); background:color-mix(in srgb, var(--ok) 10%, transparent); }

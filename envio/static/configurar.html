@@ -42,7 +42,7 @@
 <body>
 <header>
   <h1>Cómics ⇄ Telegram</h1>
-  <nav class="paginas" id="nav" hidden><a href="/">Enviar</a><a href="/recibir">Recibir</a><a href="/galeria">Galería</a><a href="/cola">Cola</a><a href="/configurar" class="aqui">Ajustes</a></nav>
+  <nav class="paginas" id="nav" hidden><a href="/" class="ico i-enviar" title="Enviar" aria-label="Enviar"></a><a href="/recibir" class="ico i-recibir" title="Recibir" aria-label="Recibir"></a><a href="/galeria" class="ico i-galeria" title="Galería" aria-label="Galería"></a><a href="/cola" class="ico i-cola" title="Cola" aria-label="Cola"></a><a href="/configurar" class="ico i-ajustes aqui" title="Ajustes (cambiar la configuración)" aria-label="Ajustes"></a></nav>
 </header>
 <div id="asistente">
   <div class="pasos" id="pasos"></div>
@@ -325,7 +325,7 @@ const PASOS = {
     pintar() {
       const sis = INFO.sistema, acc = {windows: "Un acceso directo «Cómics Telegram» en el escritorio", linux: "«Cómics Telegram» en el menú de aplicaciones"}[sis];
       // en Android la carpeta de datos es siempre la de la app: así no se pierde nada al actualizarla
-      return `<h2>${ANDROID() ? "Cómo arranca" : "Dónde se guarda y cómo arranca"}</h2>
+      return `<h2>${ANDROID() ? "Cómo arranca" : "Dónde se guarda y cómo arranca"} <small class="nota">(opcional)</small></h2>
         ${ANDROID() ? "" : `<p><b>Carpeta de datos</b>: tu configuración (con las claves), la sesión de Telegram y lo que la web recuerda.</p>
         <div class="fila-r"><code class="ruta" id="ruta_d">${esc(d.datos)}</code><button id="cambiar_d">Cambiar…</button>
         ${d.datos !== INFO.datos_defecto ? `<button id="defecto_d">La de siempre</button>` : ""}</div>
