@@ -142,7 +142,7 @@ const PASOS = {
       return `<h2>Bienvenida</h2>
         <p>Vamos a dejar lista la web que une tu biblioteca de cómics con Telegram. Todo se queda en este ${EQ()}.</p>
         <p>Ten a mano:</p><ul><li>Tu teléfono con Telegram (te llegará un código).</li>
-        <li>Si usas Komga: su dirección y una clave de API.</li><li>Unos 10 minutos.</li></ul>
+        <li>Si usas Komga: su dirección y una clave de API.</li><li>Tres pasos, unos 5 minutos: lo demás es opcional y queda para Ajustes.</li></ul>
         <p class="nota">¿Ya la tienes configurada en otro aparato? Exporta allí la configuración (Ajustes) y
         <button id="importar_b">Impórtala aquí…</button> Solo tendrás que volver a entrar en Telegram.</p><p id="estado_i"></p>`;
     },
@@ -458,6 +458,42 @@ const PASOS = {
       if (d.funcionamiento === "siempre" && !/^\d+$/.test(String(d.cada_min))) return "Cada cuántos minutos: un número (0 = solo a mano).";
     }
   },
+  // ---- la primera vez: tres pasos (los demás ajustes, con sus valores por defecto, quedan para Ajustes)
+  inicio: {
+    pintar() {
+      return PASOS.bienvenida.pintar() + `<div style="margin-top:18px">` + PASOS.que.pintar().replace(/<h2>(.*?)<\/h2>/, "<h3>$1</h3>") + `</div>` +
+        `<div style="margin-top:18px">` + PASOS.biblio.pintar().replace(/<h2>(.*?)<\/h2>/, "<h3>$1</h3>") + `</div>`;
+    },
+    montar() {
+      PASOS.bienvenida.montar();
+      PASOS.biblio.montar();
+      // lo que se ve de la biblioteca depende de si se recibe (la carpeta «Telegram»)
+      document.querySelectorAll("input[name=modos]").forEach(i => i.addEventListener("change", () => { leerCampos(); PASOS.biblio.montar(); }));
+    },
+    ok() { return PASOS.biblio.ok(); }
+  },
+  telegram: {
+    pintar() {
+      return PASOS.codigos.pintar() + `<div id="sub_t" style="margin-top:14px"><button id="comprobar" class="pri">Comprobar y entrar</button>
+        <span id="estado_t"></span></div>`;
+    },
+    montar() {
+      const entrar = async () => {
+        leerCampos();
+        const r = await PASOS.codigos.ok();
+        if (r) return aviso($("#estado_t"), r, false);
+        $("#sub_t").innerHTML = PASOS.sesion.pintar().replace(/<h2>(.*?)<\/h2>/, "<h3>$1</h3>");
+        PASOS.sesion.montar();
+      };
+      $("#comprobar").onclick = entrar;
+      $("#adelante").disabled = !d.cuenta;
+      if (d.cuenta || (d.api_id && INFO.tiene.TG_API_HASH)) entrar();      // ya estaban: directamente a la cuenta
+    },
+    async ok() {
+      leerCampos();
+      return await PASOS.codigos.ok() || PASOS.sesion.ok();
+    }
+  },
   final: {
     pintar() {
       const modos = {enviar: "Cómic → Telegram", recibir: "Telegram → Cómic", ambas: "las dos"}[d.modos];
@@ -465,9 +501,15 @@ const PASOS = {
       return `<h2>Todo listo</h2><ul>
         <li>Vas a usar: <b>${esc(modos)}</b></li><li>Biblioteca: <b>${esc(bib)}</b></li>
         <li>Telegram: <b>${esc(d.cuenta)}</b></li>
-        <li>Acceso: <b>${d.acceso === "red" ? "también desde casa" : "solo este " + EQ()}</b></li>
-        <li>Datos en <code>${esc(d.datos)}</code></li>
+        ${INFO.primera_vez ? "" : `<li>Acceso: <b>${d.acceso === "red" ? "también desde casa" : "solo este " + EQ()}</b></li>`}
+        ${ANDROID() ? "" : `<li>Datos en <code>${esc(d.datos)}</code></li>`}
         <li>${FUNC()}</li></ul>
+        ${INFO.primera_vez ? `<p style="margin-top:14px"><b>Opcional, cuando quieras</b>, en Ajustes (el engranaje de arriba):</p><ul>
+          <li><b>Datos, portadas y avisos</b>: claves gratuitas de Gemini y Google Books para fichas más completas${recibe() ? "; un bot para los avisos del vigilante" : ""}.</li>
+          <li><b>Funcionamiento</b>: ahora, siempre en marcha${recibe() ? ". Puede sincronizar cada X horas y pararse sola, para gastar menos" : ""}.</li>
+          <li><b>Acceso</b>: ahora, solo desde este ${EQ()}; también desde otros aparatos de casa, con usuario y contraseña.</li>
+          <li><b>Biblioteca</b>: carpeta de tomos sueltos y datos de tus apps lectoras (también están en el primer paso).</li>
+          <li><b>Copia de la configuración</b>: exportarla para otro aparato.</li></ul>` : ""}
         <p>Al pulsar <b>Guardar</b> la web se reinicia con la configuración nueva (tarda unos segundos).</p>
         <p id="estado_f"></p>`;
     },
@@ -559,11 +601,7 @@ function FUNC() {
 }
 
 function lista() {
-  const l = INFO.primera_vez ? ["bienvenida"] : [];
-  l.push("que", "biblio", "codigos", "sesion");
-  l.push("extras");
-  l.push("funcionamiento", "acceso", "datos", "final");
-  return l;
+  return ["inicio", "telegram", "final"];        // solo la primera vez: después, Ajustes es una lista
 }
 
 function mostrar() {

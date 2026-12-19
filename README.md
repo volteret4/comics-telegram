@@ -62,7 +62,8 @@ elige), para que las actualizaciones no pierdan nada.
 ## Asistente en el navegador
 
 `abrir.py` pone la web en marcha en segundo plano (sin ventana) si no lo está y la abre en el navegador. Sin
-configurar, la web solo enseña el asistente (`/configurar`): pregunta cada dato con ejemplos, entra en Telegram
+configurar, la web solo enseña el asistente (`/configurar`), en tres pasos (qué usar y biblioteca; códigos de
+Telegram y entrar; todo listo, con lo opcional para después): pregunta cada dato con ejemplos, entra en Telegram
 (el código se escribe en la página), guarda la configuración en la carpeta de datos, pone el arranque automático al
 entrar en el ordenador y un acceso directo, y se reinicia con lo nuevo. Después está en **Ajustes** (el engranaje de arriba): una lista de
 opciones que se abren y guardan cada una por separado (parar la web está en «Funcionamiento»).
