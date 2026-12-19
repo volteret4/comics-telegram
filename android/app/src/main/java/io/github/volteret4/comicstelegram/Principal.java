@@ -354,6 +354,22 @@ public class Principal extends AppCompatActivity {
 		seleccionar(i);
 	}
 
+	/**
+	 * La web se ha reiniciado con la configuración nueva y Ajustes manda a la pestaña destino: todo lo cargado está
+	 * viejo. Ajustes se ha quedado en «Reiniciando la app…» (y las otras, con los modos de antes): se recargan al
+	 * volver a verlas. Sin esto, si la caída se notó con Ajustes delante, Ajustes no se recargaba nunca.
+	 */
+	private void reiniciada(int destino) {
+		Menu m = abajo.getMenu();
+		for (int id : IDS) m.findItem(id).setVisible(true);     // los modos pueden haber cambiado
+		for (Pestana q : pestanas) {
+			if (q == null || q.i == destino) continue;
+			q.cargada = false;
+			q.ruta = "";                        // al cargarse de nuevo, atrás no vuelve a la página vieja
+			hilo.post(() -> q.web.loadUrl("about:blank"));     // fuera de shouldOverrideUrlLoading
+		}
+	}
+
 	private void pulsar(Pestana p, String id) {
 		p.web.evaluateJavascript("window.__pulsar&&__pulsar(" + JSONObject.quote(id) + ")", null);
 	}
@@ -697,6 +713,7 @@ public class Principal extends AppCompatActivity {
 			if (!r.isForMainFrame() || r.isRedirect()) return false;
 			int i = deRuta(u.getPath());
 			if (i < 0 || i == p.i) return false;
+			if (p.i == AJUSTES) reiniciada(i);   // Ajustes solo se va a otra página tras guardar y reiniciarse
 			irA(i, u.toString());          // otra página: en su pestaña
 			return true;
 		}
