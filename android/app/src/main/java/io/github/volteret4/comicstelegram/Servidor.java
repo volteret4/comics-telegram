@@ -44,6 +44,10 @@ public class Servidor extends Service {
 	private static Servidor yo;
 	private static boolean pythonEnMarcha;
 	private PowerManager.WakeLock cerrojo;
+	private boolean enPrimerPlano;
+	// lo que dice el aviso mientras se sube o baja algo (Python, aviso_android): título, fase, % (-1: sin barra), cuántos más
+	private String tTitulo, tTexto;
+	private int tProgreso = -1, tMas;
 
 	/** Carpeta de datos por defecto (la de config.py con HOME = carpeta privada de la app). */
 	static File datos(Context c) {
@@ -163,28 +167,69 @@ public class Servidor extends Service {
 		new Handler(Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 500);
 	}
 
-	private void primerPlano() {
+	private Notification aviso() {
 		NotificationManager nm = getSystemService(NotificationManager.class);
 		nm.createNotificationChannel(new NotificationChannel(CANAL, getString(R.string.canal), NotificationManager.IMPORTANCE_LOW));
-		PendingIntent abrir = PendingIntent.getActivity(this, 0, new Intent(this, Principal.class),
+		boolean trabajando = tTitulo != null;
+		// tocar el aviso abre la app; con algo en marcha, en la Cola
+		Intent i = new Intent(this, Principal.class);
+		if (trabajando) i.putExtra(Principal.PESTANA, "/cola");
+		PendingIntent abrir = PendingIntent.getActivity(this, trabajando ? 3 : 0, i,
 				PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 		PendingIntent parar = PendingIntent.getService(this, 1, new Intent(this, Servidor.class).setAction(PARAR),
 				PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-		Notification n = new Notification.Builder(this, CANAL)
+		Notification.Builder b = new Notification.Builder(this, CANAL)
 				.setSmallIcon(R.drawable.ic_aviso)
-				.setContentTitle(getString(R.string.app_name))
-				.setContentText(getString(R.string.en_marcha))
 				.setContentIntent(abrir)
 				.setOngoing(true)
-				.addAction(new Notification.Action.Builder(null, getString(R.string.parar), parar).build())
-				.build();
+				.setOnlyAlertOnce(true)
+				.setShowWhen(false)
+				.setCategory(trabajando ? Notification.CATEGORY_PROGRESS : Notification.CATEGORY_SERVICE);
+		if (trabajando) {
+			String mas = tMas > 0 ? getResources().getQuantityString(R.plurals.mas_en_cola, tMas, tMas) : "";
+			b.setContentTitle(tTitulo)
+					.setContentText(tTexto + mas)
+					.setStyle(new Notification.BigTextStyle().bigText(tTexto + mas))
+					.setProgress(100, Math.max(0, tProgreso), tProgreso < 0);
+			// parar a mitad corta lo que se está bajando: que se vea que no es lo de siempre
+			b.addAction(new Notification.Action.Builder(null, getString(R.string.parar_todo), parar).build());
+		} else {
+			b.setContentTitle(getString(R.string.app_name))
+					.setContentText(getString(R.string.en_marcha))
+					.addAction(new Notification.Action.Builder(null, getString(R.string.parar), parar).build());
+		}
+		return b.build();
+	}
+
+	private void primerPlano() {
+		Notification n = aviso();
 		try {
 			if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
 			else startForeground(1, n);
+			enPrimerPlano = true;
 		} catch (RuntimeException e) {
-			// Android 12+ no deja pasar a primer plano desde segundo plano en algunos casos: sigue como servicio normal
+			// Android 12+ no deja pasar a primer plano desde segundo plano en algunos casos: sigue como servicio
+			// normal, y se vuelve a intentar al empezar a subir o bajar algo (trabajando)
 			Log.w(TAG, "Sin primer plano", e);
+			getSystemService(NotificationManager.class).notify(1, n);
 		}
+	}
+
+	/**
+	 * Desde Python (app.py, aviso_android): lo que se está subiendo o bajando, para el aviso fijo. titulo null: nada.
+	 * Con algo en marcha, el servicio tiene que estar en primer plano o Android lo cierra con la app: se reintenta.
+	 */
+	public static void trabajando(String titulo, String texto, int progreso, int mas) {
+		Servidor s = yo;
+		if (s == null) return;
+		new Handler(Looper.getMainLooper()).post(() -> {
+			s.tTitulo = titulo;
+			s.tTexto = texto == null ? "" : texto;
+			s.tProgreso = progreso;
+			s.tMas = mas;
+			if (titulo != null && !s.enPrimerPlano) s.primerPlano();
+			else s.getSystemService(NotificationManager.class).notify(1, s.aviso());
+		});
 	}
 
 	/** Mientras sube o baja algo (Python lo dice), que el móvil no se duerma del todo. */

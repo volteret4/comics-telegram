@@ -10,7 +10,13 @@ carpetas, una por serie.
   y los descarga con un clic a tu biblioteca, con autores, fecha y sinopsis. Su **vigilante** avisa (por un bot tuyo)
   de las series que sigues y, si quieres, las descarga solas.
 - **Galería**: las portadas en rejilla, con buscador y filtros.
-- **Cola**: los envíos y las descargas en marcha o en cola, con su progreso, para pararlos.
+- **Cola**: los envíos y las descargas en marcha o en cola, con su progreso, para pararlos. Si la web se cierra a
+  medias (al guardar Ajustes se reinicia, Android la mata, se apaga el ordenador), al volver a arrancar se retoman:
+  las descargas se saltan los archivos ya bajados y los envíos lo ya mandado (`envios_pendientes.json` y
+  `descargas_pendientes.json`, en la carpeta de datos).
+- **Adónde bajar**: al descargar se elige una biblioteca (`<biblioteca>/Telegram/<serie>`), una de las **carpetas de
+  descarga** (Ajustes › Biblioteca; `<carpeta>/<serie>`, sin escanear nada) u «Otra carpeta…» en ese momento. Se
+  recuerda la última.
 - **Datos y portadas**: en la ficha de una serie, «Buscar datos y portada» enseña lo que tienen Open Library,
   AniList, Google Books y ComicVine (con portada) para elegir. Recibir hace las fichas solo. Open Library y AniList
   no piden clave; Gemini (clasifica género, edad…) y Google Books piden una clave **gratuita** (Ajustes › Datos, portadas y avisos).
@@ -43,8 +49,11 @@ Lo demás pasa en el navegador. Volver a abrir el instalador actualiza el progra
 
 ## App de Android
 
-`android/` es la misma web dentro de una app (Python con [Chaquopy](https://chaquo.com/chaquopy/) y la web en
-pantalla completa): no hace falta ordenador. La web corre como servicio con un aviso fijo («Parar» la para), así que
+`android/` es la misma web dentro de una app (Python con [Chaquopy](https://chaquo.com/chaquopy/)): no hace falta
+ordenador. La barra de arriba y las pestañas (flotando abajo) son nativas y cada página va en su propio WebView, que no
+se recarga al cambiar de pestaña; dentro de la app la web esconde su cabecera (`html.app`) y le cuenta a la app lo que
+había en ella (título, estado de Telegram, botones, atrás). Tirar hacia abajo recarga; las carpetas se eligen con el
+selector de Android. Mientras sube o baja algo, el aviso fijo dice qué y cuánto lleva. La web corre como servicio con un aviso fijo («Parar» la para), así que
 el vigilante sigue con la app cerrada; en Ajustes, «Arrancar sola al encender el móvil». La primera vez la app pide
 acceso a todos los archivos (para una biblioteca en carpetas del móvil o para descargar en ella; con Komga y solo
 enviar no hace falta) y que el ahorro de batería no la limite. La carpeta de datos es siempre la de la app (no se

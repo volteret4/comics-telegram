@@ -328,6 +328,14 @@ def montar(app, *, modo_config, tg, reiniciar, parar, con_clave):
         d["arranque"] = modo != "manual"
         # tomos sueltos: una subcarpeta de cada biblioteca (como el directorio de one-shots de Komga)
         val.update(CARPETA_SUELTOS=re.sub(r"[;=\\/]|\.\.", " ", d.get("sueltos") or "").strip())
+        # carpetas de descarga (Recibir): adónde se puede bajar además de las bibliotecas; no son biblioteca
+        if "recibir" in modos and isinstance(d.get("descargas"), list):
+            desc = [(re.sub(r"[=;]", " ", str(n)).strip() or Path(str(r)).name or "Descargas", str(r).strip())
+                    for n, r in d["descargas"] if str(r).strip()]
+            for _, r in desc:
+                if not Path(r).is_dir():
+                    return jsonify({"error": f"La carpeta de descarga {r} no existe."})
+            val.update(CARPETAS_DESCARGA=";".join(f"{n}={r}" for n, r in desc))
         val.update(GEMINI_API_KEY=secreto("GEMINI_API_KEY", d.get("gemini")),
                    GOOGLE_BOOKS_API_KEY=secreto("GOOGLE_BOOKS_API_KEY", d.get("google_books")))
         if "recibir" in modos:

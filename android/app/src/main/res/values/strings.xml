@@ -4,7 +4,7 @@
 	<string name="canal">Web en marcha</string>
 	<string name="en_marcha">La web está en marcha (envíos, descargas y vigilante)</string>
 	<string name="parar">Parar</string>
-	<string name="arrancando">Arrancando la web…\n\nLa primera vez tarda un poco más.</string>
+	<string name="arrancando">Arrancando…\n\nLa primera vez tarda un poco más.</string>
 	<string name="no_arranca">La web no arranca:\n\n%1$s\n\nÚltimas líneas de web.log:\n\n%2$s</string>
 	<string name="revisa">Revisa la configuración</string>
 	<string name="entrar">Usuario y contraseña de la web</string>
@@ -19,4 +19,17 @@
 	<string name="vale">Vale</string>
 	<string name="exportada">Configuración exportada. Guárdala en un sitio seguro: tiene tus claves.</string>
 	<string name="no_exportada">No se ha podido guardar: %1$s</string>
+	<string name="p_enviar">Enviar</string>
+	<string name="p_recibir">Recibir</string>
+	<string name="p_galeria">Galería</string>
+	<string name="p_cola">Cola</string>
+	<string name="p_ajustes">Ajustes</string>
+	<string name="bienvenida">Bienvenida</string>
+	<string name="atras">Atrás</string>
+	<string name="carpeta_rara">Esa carpeta no tiene ruta en el móvil: elige una de la memoria interna o de la tarjeta.</string>
+	<string name="parar_todo">Parar la web</string>
+	<plurals name="mas_en_cola">
+		<item quantity="one"> · y %d más en cola</item>
+		<item quantity="other"> · y %d más en cola</item>
+	</plurals>
 </resources>

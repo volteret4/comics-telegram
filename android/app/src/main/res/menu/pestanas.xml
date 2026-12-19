@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- las páginas de la web; el orden es el de Principal.RUTAS -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+	<item android:id="@+id/p_enviar" android:icon="@drawable/ic_enviar" android:title="@string/p_enviar" />
+	<item android:id="@+id/p_recibir" android:icon="@drawable/ic_recibir" android:title="@string/p_recibir" />
+	<item android:id="@+id/p_galeria" android:icon="@drawable/ic_galeria" android:title="@string/p_galeria" />
+	<item android:id="@+id/p_cola" android:icon="@drawable/ic_cola" android:title="@string/p_cola" />
+	<item android:id="@+id/p_ajustes" android:icon="@drawable/ic_ajustes" android:title="@string/p_ajustes" />
+</menu>

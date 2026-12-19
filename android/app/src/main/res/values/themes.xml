@@ -1,8 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-	<style name="Tema" parent="Theme.AppCompat.DayNight.NoActionBar">
+	<!-- Los colores de la web (estilo.css): la app y la web son una sola cosa -->
+	<style name="Tema" parent="Theme.Material3.DayNight.NoActionBar">
 		<item name="android:windowBackground">@color/fondo</item>
+		<item name="colorPrimary">@color/acento</item>
+		<item name="colorOnPrimary">#FFFFFF</item>
+		<item name="colorPrimaryContainer">@color/acento_suave</item>
+		<item name="colorOnPrimaryContainer">@color/acento</item>
+		<item name="colorSecondaryContainer">@color/acento_suave</item>
+		<item name="colorOnSecondaryContainer">@color/acento</item>
+		<item name="colorSurface">@color/fondo</item>
+		<item name="colorOnSurface">@color/texto</item>
+		<item name="colorOnSurfaceVariant">@color/apagado</item>
+		<item name="colorSurfaceContainer">@color/panel</item>
+		<item name="colorOutline">@color/borde</item>
+		<item name="android:colorBackground">@color/fondo</item>
+		<item name="colorControlNormal">@color/texto</item>
+		<item name="toolbarStyle">@style/Barra</item>
+		<item name="android:windowLightStatusBar">@bool/claro</item>
+		<item name="android:windowLightNavigationBar">@bool/claro</item>
 	</style>
-	<color name="fondo">#FFFFFF</color>
-	<color name="icono_fondo">#1E88E5</color>
+
+	<style name="Barra" parent="Widget.Material3.Toolbar">
+		<item name="titleTextAppearance">@style/Barra.Titulo</item>
+		<item name="subtitleTextAppearance">@style/Barra.Subtitulo</item>
+	</style>
+	<style name="Barra.Titulo" parent="TextAppearance.Material3.TitleLarge">
+		<item name="android:textStyle">bold</item>
+		<item name="android:textColor">@color/texto</item>
+	</style>
+	<style name="Barra.Subtitulo" parent="TextAppearance.Material3.BodySmall">
+		<item name="android:textColor">@color/apagado</item>
+	</style>
+
+	<!-- la barra de abajo: etiquetas pequeñas, el indicador de la pestaña en el color de la web -->
+	<style name="Abajo.Etiqueta" parent="TextAppearance.Material3.LabelSmall">
+		<item name="android:textStyle">bold</item>
+	</style>
 </resources>

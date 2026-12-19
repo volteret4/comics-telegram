@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cómics ⇄ Telegram · Configuración</title>
 <link rel="stylesheet" href="/static/estilo.css">
+<script src="/static/explorador.js"></script>
 <style>
   #asistente { max-width:720px; margin:28px auto 60px; padding:0 18px; }
   .tarjeta { background:var(--panel); border:1px solid var(--borde); border-radius:var(--r); box-shadow:var(--sombra); padding:26px 28px; }
@@ -31,9 +32,6 @@
   .fila-r input { flex:1; padding:7px 9px; font:inherit; border:1px solid var(--borde); border-radius:6px; background:var(--panel2); color:var(--tx); }
   dialog { border:1px solid var(--borde); border-radius:var(--r); background:var(--panel); color:var(--tx); width:min(640px, 94vw); padding:18px; box-shadow:var(--sombra-alta); }
   dialog::backdrop { background:rgba(0,0,0,.4); }
-  #exp_lista { max-height:50vh; overflow:auto; border:1px solid var(--borde); border-radius:var(--r-peq); margin:10px 0; }
-  #exp_lista div { padding:7px 10px; cursor:pointer; border-bottom:1px solid var(--borde); }
-  #exp_lista div:hover { background:var(--ac-suave); }
   ol li { margin:4px 0; }
   .check { display:flex; gap:10px; align-items:flex-start; margin:10px 0; } .check span small { display:block; color:var(--mute); }
   #espera { text-align:center; padding:30px 0; }
@@ -54,7 +52,7 @@
 <body>
 <header>
   <h1>Cómics ⇄ Telegram</h1>
-  <nav class="paginas" id="nav" hidden><a href="/" class="ico i-enviar" title="Enviar" aria-label="Enviar"></a><a href="/recibir" class="ico i-recibir" title="Recibir" aria-label="Recibir"></a><a href="/galeria" class="ico i-galeria" title="Galería" aria-label="Galería"></a><a href="/cola" class="ico i-cola" title="Cola" aria-label="Cola"></a><a href="/configurar" class="ico i-ajustes aqui" title="Ajustes (cambiar la configuración)" aria-label="Ajustes"></a></nav>
+  <nav class="paginas" id="nav"><a href="/" class="ico i-enviar" title="Enviar" aria-label="Enviar"></a><a href="/recibir" class="ico i-recibir" title="Recibir" aria-label="Recibir"></a><a href="/galeria" class="ico i-galeria" title="Galería" aria-label="Galería"></a><a href="/cola" class="ico i-cola" title="Cola" aria-label="Cola"></a><a href="/configurar" class="ico i-ajustes aqui" title="Ajustes (cambiar la configuración)" aria-label="Ajustes"></a></nav>
 </header>
 <div id="asistente">
   <div class="pasos" id="pasos"></div>
@@ -67,15 +65,6 @@
   </div>
 </div>
 
-<dialog id="explorador">
-  <b id="exp_titulo">Elige una carpeta</b>
-  <div class="fila-r" style="margin-top:10px"><input id="exp_ruta" type="text" spellcheck="false"><button id="exp_ir">Ir</button></div>
-  <div id="exp_lista"></div>
-  <div class="botones" style="margin-top:8px">
-    <button id="exp_cancelar">Cancelar</button>
-    <span><button id="exp_subir">↑ Subir</button> <button id="exp_elegir" class="pri">Elegir esta carpeta</button></span>
-  </div>
-</dialog>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -112,28 +101,6 @@ function leerCampos() {
 const recibe = () => d.modos !== "enviar";
 const aviso = (el, txt, ok) => { el.className = ok === undefined ? "nota" : ok ? "ok-t" : "mal-t"; el.textContent = txt; };
 
-// ---------------------------------------------------------------- explorador de carpetas
-let expResolver;
-async function explorar(ruta) {
-  const j = await api("/carpetas?ruta=" + encodeURIComponent(ruta || "")).catch(e => ({error: e.message}));
-  if (j.error) { alert(j.error); return; }
-  $("#exp_ruta").value = j.ruta;
-  $("#exp_subir").disabled = j.padre === null;
-  $("#exp_subir").onclick = () => explorar(j.padre);
-  $("#exp_lista").innerHTML = j.carpetas.length ? j.carpetas.map(c => `<div data-r="${esc(c)}">📁 ${esc(j.ruta ? c.replace(/[\\/]+$/, "").split(/[\\/]/).pop() : c)}</div>`).join("")
-    : `<p class="nota" style="padding:10px">No hay carpetas dentro.</p>`;
-  $("#exp_lista").querySelectorAll("div").forEach(x => x.onclick = () => explorar(x.dataset.r));
-}
-function elegirCarpeta(titulo, desde) {
-  $("#exp_titulo").textContent = titulo;
-  $("#explorador").showModal();
-  explorar(desde || "");
-  return new Promise(res => expResolver = res);
-}
-$("#exp_ir").onclick = () => explorar($("#exp_ruta").value);
-$("#exp_ruta").onkeydown = e => { if (e.key === "Enter") explorar($("#exp_ruta").value); };
-$("#exp_cancelar").onclick = () => { $("#explorador").close(); expResolver(null); };
-$("#exp_elegir").onclick = () => { const r = $("#exp_ruta").value.trim(); if (!r) return; $("#explorador").close(); expResolver(r); };
 
 // ---------------------------------------------------------------- pasos
 const PASOS = {
@@ -179,8 +146,8 @@ const PASOS = {
       return `<h2>Tus carpetas de cómics</h2>
         <p>Añade la carpeta (o carpetas) donde guardas los cómics. Cada una es una biblioteca y, dentro, cada carpeta es una serie.</p>
         <ul class="lista-c" id="lista_c"></ul><button id="anadir">+ Añadir carpeta…</button>
-        ${recibe() ? `<p class="nota" style="margin-top:14px">Lo que bajes de Telegram irá a una subcarpeta «Telegram» de la biblioteca que elijas.</p>` : ""}
-        ${campoSueltos()}
+        ${recibe() ? `<p class="nota" style="margin-top:14px">Lo que bajes de Telegram irá a una subcarpeta «Telegram» de la biblioteca que elijas, o a una carpeta de descarga (abajo).</p>` : ""}
+        ${campoSueltos()}${campoDescargas()}
         <div style="margin-top:18px"><b>Desde tus apps lectoras</b>
         <p class="nota">Usa la copia que exportan: Moon+ Reader (.mrstd), ReadEra (.bak), Mihon y parecidas (.tachibk),
         Kotatsu (.bk.zip), Librera (librera-backup.zip) o Perfect Viewer (su perfectviewer.db, en la carpeta PerfectViewer).
@@ -191,6 +158,7 @@ const PASOS = {
         <div id="lect_res"></div></div>`;
     },
     montar() {
+      montarDescargas();
       const pintar = () => {
         $("#lista_c").innerHTML = d.carpetas.map(([n, r], i) => `<li><input data-i="${i}" value="${esc(n)}" title="Nombre de la biblioteca">
           <code>${esc(r)}</code><button data-q="${i}" title="Quitar">✕</button></li>`).join("") || `<li class="nota">Aún no hay ninguna.</li>`;
@@ -246,9 +214,10 @@ const PASOS = {
       return `<h2>Conectar con Komga</h2>` +
         campo("komga_url", "Dirección", "http://localhost:25600 · http://192.168.1.50:25600") +
         campo("komga_key", "Clave de API", "En Komga: menú de tu cuenta › Claves de API › crear", {tipo: "password", secreto: "KOMGA_API_KEY"}) +
-        `<button id="probar_k">Probar la conexión</button> <span id="estado_k"></span><div id="rutas_k"></div>` + campoSueltos(true);
+        `<button id="probar_k">Probar la conexión</button> <span id="estado_k"></span><div id="rutas_k"></div>` + campoSueltos(true) + campoDescargas();
     },
     montar() {
+      montarDescargas();
       $("#probar_k").onclick = () => this.probar();
       if (d.komga_libs) this.rutas();
     },
@@ -264,7 +233,7 @@ const PASOS = {
     },
     rutas() {
       $("#rutas_k").innerHTML = `<p style="margin-top:16px">¿Dónde están <b>en este ${EQ()}</b> las carpetas de esas bibliotecas?
-        ${recibe() ? "Hace falta para bajar desde Telegram: elige al menos una." : "Es opcional: si están aquí, se mandan desde el disco."}</p>` +
+        ${recibe() ? "Para bajar desde Telegram a la biblioteca (si no, usa las carpetas de descarga de abajo)." : "Es opcional: si están aquí, se mandan desde el disco."}</p>` +
         d.komga_libs.map((l, i) => `<div class="fila-r"><span>${esc(l.nombre)} <small class="nota">(${esc(l.raiz)})</small></span>
           <input data-raiz="${esc(l.raiz)}" value="${esc(d.rutas[l.raiz] ?? (l.aqui ? l.raiz : ""))}"><button data-b="${i}">…</button></div>`).join("");
       $("#rutas_k").querySelectorAll("button").forEach(b => b.onclick = async () => {
@@ -277,7 +246,8 @@ const PASOS = {
       if (!d.komga_libs && !await this.probar()) return "No se ha podido conectar con Komga.";
       d.rutas = {};
       document.querySelectorAll("#rutas_k input").forEach(i => { if (i.value.trim()) d.rutas[i.dataset.raiz] = i.value.trim(); });
-      if (recibe() && !Object.keys(d.rutas).length) return `Para bajar desde Telegram, di dónde está en este ${EQ()} al menos una carpeta de Komga.`;
+      if (recibe() && !Object.keys(d.rutas).length && !d.descargas.length)
+        return `Para bajar desde Telegram, di dónde está en este ${EQ()} al menos una carpeta de Komga, o añade una carpeta de descarga.`;
     }
   },
   codigos: {
@@ -549,7 +519,8 @@ async function guardarTodo() {
 let abierto = null;          // paso abierto desde la lista (null: la lista)
 const OPCIONES = () => [
   ["que", "Qué usar", {enviar: "Cómic → Telegram", recibir: "Telegram → Cómic", ambas: "Las dos"}[d.modos]],
-  ["biblio", "Biblioteca", d.biblio === "carpetas" ? "Carpetas: " + (d.carpetas.map(c => c[0]).join(", ") || "ninguna") + " · apps lectoras" : "Komga: " + d.komga_url],
+  ["biblio", "Biblioteca", (d.biblio === "carpetas" ? "Carpetas: " + (d.carpetas.map(c => c[0]).join(", ") || "ninguna") + " · apps lectoras" : "Komga: " + d.komga_url) +
+    (recibe() && d.descargas.length ? " · descargas: " + d.descargas.map(c => c[0]).join(", ") : "")],
   ["codigos", "Códigos de Telegram", d.api_id ? "api_id " + d.api_id : "sin poner"],
   ["sesion", "Cuenta de Telegram", d.cuenta || "sin entrar"],
   ["extras", "Datos, portadas y avisos", ["GEMINI_API_KEY", "GOOGLE_BOOKS_API_KEY", "VIGILANTE_BOT_TOKEN"].filter(k => INFO.tiene[k])
@@ -582,6 +553,31 @@ function abrirOpcion(k) {
   $("#adelante").textContent = "Guardar";
   p.montar?.call(p);
   scrollTo(0, 0);
+}
+
+// Carpetas de descarga (Recibir): adónde se puede bajar de Telegram además de las bibliotecas; no son biblioteca
+function campoDescargas() {
+  if (!recibe()) return "";
+  return `<div style="margin-top:18px"><b>Carpetas de descarga</b> <small class="nota">(opcional)</small>
+    <p class="nota">Además de las bibliotecas, al bajar de Telegram podrás elegir estas carpetas (cada serie en la suya, sin
+    escanear nada), o cualquier otra en ese momento.</p>
+    <ul class="lista-c" id="lista_d"></ul><button id="anadir_d">+ Añadir carpeta de descarga…</button></div>`;
+}
+function montarDescargas() {
+  if (!$("#lista_d")) return;
+  const pintar = () => {
+    $("#lista_d").innerHTML = d.descargas.map(([n, r], i) => `<li><input data-i="${i}" value="${esc(n)}" title="Nombre">
+      <code>${esc(r)}</code><button data-q="${i}" title="Quitar">✕</button></li>`).join("") || `<li class="nota">Ninguna: solo las bibliotecas.</li>`;
+    $("#lista_d").querySelectorAll("input").forEach(x => x.oninput = () => d.descargas[x.dataset.i][0] = x.value);
+    $("#lista_d").querySelectorAll("button").forEach(x => x.onclick = () => { d.descargas.splice(x.dataset.q, 1); pintar(); });
+  };
+  pintar();
+  $("#anadir_d").onclick = async () => {
+    const r = await elegirCarpeta("Elige una carpeta de descarga");
+    if (!r || d.descargas.some(c => c[1] === r)) return;
+    d.descargas.push([r.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "Descargas", r]);
+    pintar();
+  };
 }
 
 // Carpeta de tomos sueltos (como el «directorio de one-shots» de Komga): un nombre, dentro de cada biblioteca
@@ -657,6 +653,7 @@ async function iniciar() {
     modos: modos.includes("enviar") && modos.includes("recibir") ? "ambas" : modos[0] || "ambas",
     biblio: v.CARPETAS || !INFO.tiene.KOMGA_API_KEY ? "carpetas" : "komga",
     carpetas: (v.CARPETAS || "").split(";").filter(x => x.includes("=")).map(x => { const i = x.indexOf("="); return [x.slice(0, i).trim(), x.slice(i + 1).trim()]; }),
+    descargas: (v.CARPETAS_DESCARGA || "").split(";").filter(x => x.includes("=")).map(x => { const i = x.indexOf("="); return [x.slice(0, i).trim(), x.slice(i + 1).trim()]; }),
     komga_url: v.KOMGA_URL || "http://localhost:25600", komga_key: "", komga_libs: null,
     rutas: Object.fromEntries((v.KOMGA_RUTAS || "").split(";").filter(x => x.includes("=")).map(x => { const i = x.indexOf("="); return [x.slice(0, i), x.slice(i + 1)]; })),
     api_id: v.TG_API_ID || "", api_hash: "", cuenta: INFO.cuenta,

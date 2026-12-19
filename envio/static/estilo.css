@@ -151,3 +151,22 @@ nav.paginas a.ico::before { content:""; display:inline-block; width:20px; height
 .cand .peq { font-size:12px; margin:6px 0; }
 .cand .fila { flex-wrap:wrap; gap:6px; }
 @media (max-width:800px) { .cands { grid-template-columns:1fr; } }
+
+/* Elegir una carpeta (explorador.js) */
+dialog.explorador { border:1px solid var(--borde); border-radius:var(--r); background:var(--panel); color:var(--tx); width:min(640px, 94vw); padding:18px; box-shadow:var(--sombra-alta); }
+dialog.explorador::backdrop { background:rgba(0,0,0,.4); }
+.exp_fila { display:flex; gap:8px; align-items:center; margin-top:10px; } .exp_fila input { flex:1; }
+.exp_botones { justify-content:space-between; }
+.exp_lista { max-height:50vh; overflow:auto; border:1px solid var(--borde); border-radius:var(--r-peq); margin:10px 0 0; }
+.exp_lista div { padding:7px 10px; cursor:pointer; border-bottom:1px solid var(--borde); }
+.exp_lista div:hover { background:var(--ac-suave); }
+
+/* Dentro de la app de Android (html.app, lo pone la app al cargar): la barra de arriba y las pestañas son nativas,
+   la de las pestañas flota abajo (--abajo: lo que tapa) */
+html.app header { display:none; }
+html.app body { padding-bottom:var(--abajo, 0px); -webkit-tap-highlight-color:transparent; }
+html.app main { min-height:0; }
+html.app #lista { max-height:calc(100vh - 80px - var(--abajo, 0px)); }
+html.app #capa { padding-bottom:var(--abajo, 0px); }
+html.app button, html.app nav, html.app .serie, html.app summary, html.app .menu, html.app .opcion, html.app .etq { -webkit-user-select:none; user-select:none; }
+@media (max-width:800px) { html.app #izq #lista { max-height:none; } html.app #der { padding-top:4px; } }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<color name="fondo">#F4F5F7</color>
+	<color name="panel">#FFFFFF</color>
+	<color name="texto">#17191C</color>
+	<color name="apagado">#686F78</color>
+	<color name="borde">#E2E4E9</color>
+	<color name="acento">#4F46E5</color>
+	<color name="acento_suave">#EEF0FF</color>
+	<color name="icono_fondo">#1E88E5</color>
+	<bool name="claro">true</bool>
+</resources>

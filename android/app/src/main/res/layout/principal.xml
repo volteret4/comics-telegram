@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Barra de arriba nativa, las páginas (un WebView por pestaña, en paginas) y la barra de pestañas flotando abajo -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:app="http://schemas.android.com/apk/res-auto"
+	android:id="@+id/raiz"
+	android:layout_width="match_parent"
+	android:layout_height="match_parent"
+	android:background="@color/fondo">
+
+	<LinearLayout
+		android:id="@+id/contenido"
+		android:layout_width="match_parent"
+		android:layout_height="match_parent"
+		android:orientation="vertical">
+
+		<com.google.android.material.appbar.MaterialToolbar
+			android:id="@+id/barra"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:background="@color/fondo"
+			android:minHeight="?attr/actionBarSize"
+			app:titleCentered="false" />
+
+		<FrameLayout
+			android:id="@+id/paginas"
+			android:layout_width="match_parent"
+			android:layout_height="0dp"
+			android:layout_weight="1" />
+	</LinearLayout>
+
+	<ScrollView
+		android:id="@+id/marco"
+		android:layout_width="match_parent"
+		android:layout_height="match_parent"
+		android:background="@color/fondo"
+		android:fillViewport="true">
+
+		<LinearLayout
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:gravity="center"
+			android:orientation="vertical">
+
+			<com.google.android.material.progressindicator.CircularProgressIndicator
+				android:id="@+id/girando"
+				android:layout_width="wrap_content"
+				android:layout_height="wrap_content"
+				android:layout_marginTop="96dp"
+				android:indeterminate="true" />
+
+			<TextView
+				android:id="@+id/aviso"
+				android:layout_width="wrap_content"
+				android:layout_height="wrap_content"
+				android:gravity="center_horizontal"
+				android:padding="32dp"
+				android:text="@string/arrancando"
+				android:textColor="@color/texto"
+				android:textIsSelectable="true"
+				android:textSize="16sp" />
+		</LinearLayout>
+	</ScrollView>
+
+	<com.google.android.material.card.MaterialCardView
+		android:id="@+id/flotante"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_gravity="bottom|center_horizontal"
+		android:layout_marginHorizontal="16dp"
+		android:layout_marginBottom="12dp"
+		app:cardBackgroundColor="@color/panel"
+		app:cardCornerRadius="28dp"
+		app:cardElevation="8dp"
+		app:strokeColor="@color/borde"
+		app:strokeWidth="1dp">
+
+		<com.google.android.material.bottomnavigation.BottomNavigationView
+			android:id="@+id/abajo"
+			android:layout_width="match_parent"
+			android:layout_height="wrap_content"
+			android:background="@android:color/transparent"
+			app:elevation="0dp"
+			app:itemActiveIndicatorStyle="@style/Widget.Material3.BottomNavigationView.ActiveIndicator"
+			app:itemIconTint="@color/abajo_item"
+			app:itemTextColor="@color/abajo_item"
+			app:itemTextAppearanceActive="@style/Abajo.Etiqueta"
+			app:itemTextAppearanceInactive="@style/Abajo.Etiqueta"
+			app:labelVisibilityMode="labeled"
+			app:menu="@menu/pestanas" />
+	</com.google.android.material.card.MaterialCardView>
+</FrameLayout>

@@ -24,7 +24,10 @@ abrir el bot y pulsar Iniciar una vez); sin bot van a tus «Mensajes guardados»
 Un tomo suelto (un solo archivo, marcado así al bajarlo) va a <biblioteca>/<CARPETA_SUELTOS>/, con su portada al
 lado (<archivo>.jpg), como los one-shots de Komga.
 
-Variables: RECIBIR_CARPETA (Telegram), CARPETA_SUELTOS (vacía: no hay), RECIBIR_INICIO (mensajes que se leen la primera vez de cada fuente,
+Además de las bibliotecas, se puede bajar a las carpetas de descarga (CARPETAS_DESCARGA, «Nombre=/ruta;Otra=/ruta2»),
+que no son biblioteca (no se envían ni se escanean): <carpeta>/<serie>/; o, al descargar, a «otra carpeta» cualquiera.
+
+Variables: RECIBIR_CARPETA (Telegram), CARPETA_SUELTOS (vacía: no hay), CARPETAS_DESCARGA, RECIBIR_INICIO (mensajes que se leen la primera vez de cada fuente,
 2000), RECIBIR_CADA (minutos entre lecturas automáticas, 60; 0 = solo a mano).
 Datos en ~/.local/state/comics_envio/comics.db (la misma base que el envío): fuentes, mensajes, descargas y
 fichas de datos. La base se puede reducir desde la web («Canales…» › Base de datos): borra los mensajes más
@@ -42,12 +45,16 @@ import unicodedata
 import uuid
 from pathlib import Path
 
+import pendientes
 from flask import Response, abort, jsonify, request, send_file
 
 EXT = {".cbz", ".cbr", ".cb7", ".cbt", ".pdf", ".epub", ".zip", ".rar", ".7z"}
 SOLO_VOLUMEN = re.compile(r"^\W*vol(?:umen|ume)?\.?\s*0*(\d+)\W*$", re.I)
 CARPETA = os.environ.get("RECIBIR_CARPETA", "Telegram")
 SUELTOS = os.environ.get("CARPETA_SUELTOS", "").strip().strip("/\\")   # un tomo suelto va a <biblioteca>/<SUELTOS>/
+# carpetas de descarga que no son biblioteca: «Nombre=/ruta;Otra=/ruta2»
+CARPETAS_DESCARGA = [(n.strip(), r.strip()) for n, _, r in (x.partition("=") for x in
+                     os.environ.get("CARPETAS_DESCARGA", "").split(";")) if n.strip() and r.strip()]
 INICIO = int(os.environ.get("RECIBIR_INICIO") or "2000")
 CADA = int(os.environ.get("RECIBIR_CADA") or "60")
 DATOS_PAUSA = int(os.environ.get("RECIBIR_DATOS_PAUSA") or "10")
@@ -94,6 +101,7 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
     cerrojo, lectura = threading.Lock(), threading.Lock()
     lect = {"estado": "parado", "fase": "", "fin": None}
     trabajos, cola = {}, queue.Queue()
+    pend = pendientes.Pendientes(Path(estado) / "descargas_pendientes.json", ("en cola", "descargando"))
     _fichas = {}          # clave -> (versión de los mensajes, fichas)
 
     # ---------------------------------------------------------------- datos
@@ -392,8 +400,12 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
             t = cola.get()
             if t.get("parar"):                   # parada mientras esperaba en la cola
                 t["estado"], t["fase"] = "parado", "parada antes de empezar"
+                pend.guardar(trabajos)
                 continue
+            if t.get("retomado"):                # de antes de cerrarse la web: que Telegram haya conectado
+                pendientes.esperar(lambda: (lambda c: bool(c and c.cliente and c.listo.is_set() and not c.error))(tg()))
             t["estado"] = "descargando"
+            pend.guardar(trabajos)
             try:
                 descargar(t)
                 t["estado"], t["fase"], t["progreso"] = "ok", "descargado", 1
@@ -403,6 +415,7 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
                 else:
                     t["estado"], t["fase"] = "error", f"{type(e).__name__}: {e}"
                     traceback.print_exc()
+            pend.guardar(trabajos)
 
     def descargar(t):
         cl = cli()
@@ -447,6 +460,8 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
                                     else bajar_imagen(t["portada_url"]))
             except Exception:
                 traceback.print_exc()
+        if t.get("libre"):      # carpeta de descarga u otra: no es biblioteca, no hay que escanear nada
+            return
         t["fase"] = "actualizando la biblioteca"
         try:
             escanear(t["biblioteca"])
@@ -611,18 +626,40 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
     def bajar_imagen(url):
         return metadatos.bajar_imagen(url)
 
-    def poner_descarga(x, biblioteca, carpeta, archivos, suelto=False):
-        b = next((b for b in bibliotecas() if b["id"] == biblioteca), None)
+    def destinos():
+        """Adónde se puede bajar: las bibliotecas (<biblioteca>/Telegram/<serie>) y las carpetas de descarga
+        (<carpeta>/<serie>), que no son biblioteca: ni se escanean ni se les pone ficha."""
+        out = [b | {"tipo": "biblioteca"} for b in bibliotecas()]
+        return out + [{"id": "d:" + n, "nombre": n, "carpeta": r, "tipo": "descarga"} for n, r in CARPETAS_DESCARGA]
+
+    def destino_de(biblioteca, ruta=None):
+        if biblioteca == "otra":        # una carpeta cualquiera, elegida al descargar
+            r = Path(os.path.expanduser(str(ruta or "").strip()))
+            if not str(ruta or "").strip() or not r.is_absolute():
+                raise RuntimeError("elige la carpeta (la ruta entera)")
+            return {"id": "otra", "nombre": str(r), "carpeta": str(r), "tipo": "otra"}
+        b = next((b for b in destinos() if b["id"] == biblioteca), None)
         if not b:
-            raise RuntimeError("esa biblioteca ya no está (o no está en este disco)")
+            raise RuntimeError("esa carpeta ya no está (o no está en este disco)")
+        return b
+
+    def poner_descarga(x, biblioteca, carpeta, archivos, suelto=False, ruta=None):
+        b = destino_de(biblioteca, ruta)
+        libre = b["tipo"] != "biblioteca"
         suelto = bool(suelto and SUELTOS and len(archivos) == 1)
-        destino = Path(b["carpeta"]) / SUELTOS if suelto else Path(b["carpeta"]) / CARPETA / nombre_seguro(carpeta or x["titulo"])
+        serie, raiz = nombre_seguro(carpeta or x["titulo"]), Path(b["carpeta"])
+        if libre:          # <carpeta>/<serie>/ (un tomo suelto, a la carpeta tal cual)
+            destino = raiz if suelto else raiz / serie
+        else:              # <biblioteca>/Telegram/<serie>/ o <biblioteca>/<SUELTOS>/
+            destino = raiz / SUELTOS if suelto else raiz / CARPETA / serie
         t = {"id": uuid.uuid4().hex[:8], "ficha": x["id"], "fuente": x["fuente"], "titulo": x["titulo"],
              "archivos": archivos, "foto": x["foto"], "destino": str(destino), "biblioteca": b["id"], "suelto": suelto,
+             "libre": libre,
              "portada_url": (DATOS.get(clave_datos(x)) or {}).get("portada"),
              "estado": "en cola", "fase": "", "progreso": 0, "creado": time.time()}
         trabajos[t["id"]] = t
         cola.put(t)
+        pend.guardar(trabajos)
         return t
 
     @app.get("/api/r/vigilante")
@@ -632,7 +669,7 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
 
     @app.put("/api/r/vigilante")
     def r_vigilante_guardar():
-        ids = {b["id"] for b in bibliotecas()}
+        ids = {b["id"] for b in destinos()}
         out = []
         for v in request.get_json(force=True) or []:
             texto = re.sub(r"\s+", " ", str(v.get("texto") or "")).strip()[:120]
@@ -640,7 +677,7 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
                 continue
             accion = "descargar" if v.get("accion") == "descargar" else "avisar"
             if accion == "descargar" and v.get("biblioteca") not in ids:
-                return jsonify({"error": f"«{texto}»: elige a qué biblioteca se descarga"}), 400
+                return jsonify({"error": f"«{texto}»: elige a qué carpeta se descarga"}), 400
             out.append({"texto": texto, "fuente": str(v.get("fuente") or ""), "accion": accion,
                         "biblioteca": v.get("biblioteca") if accion == "descargar" else None,
                         "carpeta": nombre_seguro(v.get("carpeta"), "") if v.get("carpeta") else "",
@@ -780,20 +817,22 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
 
     @app.get("/api/r/bibliotecas")
     def r_bibliotecas():
-        return jsonify([{"id": b["id"], "nombre": b["nombre"]} for b in bibliotecas()])
+        return jsonify([{"id": b["id"], "nombre": b["nombre"], "tipo": b["tipo"],
+                         **({"carpeta": b["carpeta"]} if b["tipo"] == "descarga" else {})} for b in destinos()])
 
     @app.post("/api/r/descargar")
     def r_descargar():
         d = request.get_json(force=True)
         x = buscar_ficha(d["ficha"])
-        b = next((b for b in bibliotecas() if b["id"] == d.get("biblioteca")), None)
-        if not b:
-            return jsonify({"error": "elige una biblioteca"}), 400
+        try:
+            b = destino_de(d.get("biblioteca"), d.get("ruta"))
+        except RuntimeError as e:
+            return jsonify({"error": str(e)}), 400
         quiero = {int(i) for i in d.get("archivos") or []}
         archivos = [i for i in x["items"] if "archivo" in i and i["archivo"] in quiero]
         if not archivos:
             return jsonify({"error": "no hay archivos marcados"}), 400
-        t = poner_descarga(x, b["id"], d.get("carpeta") or x["titulo"], archivos, suelto=d.get("suelto"))
+        t = poner_descarga(x, b["id"], d.get("carpeta") or x["titulo"], archivos, suelto=d.get("suelto"), ruta=d.get("ruta"))
         return jsonify({"id": t["id"], "destino": t["destino"]})
 
     @app.post("/api/r/trabajos/<tid>/parar")
@@ -807,6 +846,7 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
             fut = t.get("_tarea")
             if fut:
                 fut.cancel()
+            pend.guardar(trabajos)
         return jsonify({"ok": True})
 
     @app.get("/api/r/trabajos")
@@ -855,9 +895,14 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
         return jsonify(r | bd.resumen())
 
     migrar_json()
+    for t in pend.retomar():             # lo que quedó a medias al cerrarse la web
+        print("Se retoma la descarga", t.get("titulo"), flush=True)
+        trabajos[t["id"]] = t
+        cola.put(t)
     threading.Thread(target=trabajador, daemon=True, name="recibir-descargas").start()
     threading.Thread(target=periodico, daemon=True, name="recibir-periodico").start()
     if sincronizado:
         threading.Thread(target=sincronizar, daemon=True, name="sincronizar").start()
     threading.Thread(target=trabajador_datos, daemon=True, name="recibir-datos").start()
+    ocupado.trabajos = trabajos          # para el aviso de Android (lo que está bajando)
     return ocupado

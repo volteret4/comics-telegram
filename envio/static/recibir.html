@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Telegram → Cómics</title>
 <link rel="stylesheet" href="/static/estilo.css">
+<script src="/static/explorador.js"></script>
 <script src="/static/filtros.js"></script>
 </head>
 <body>
@@ -48,7 +49,7 @@
       <div class="fila"><input type="text" id="vig_texto" placeholder="Título o parte del título…" style="flex:1;min-width:180px" autocomplete="off">
         <select id="vig_fuente"></select></div>
       <div class="fila"><select id="vig_accion"><option value="avisar">Solo avisar</option><option value="descargar">Avisar y descargar</option></select>
-        <span id="vig_destino" hidden><select id="vig_biblioteca"></select> <span class="mute">/ Telegram /</span>
+        <span id="vig_destino" hidden><select id="vig_biblioteca"></select> <span class="mute" id="vig_sep">/ Telegram /</span>
         <input type="text" id="vig_carpeta" placeholder="Carpeta (vacía = el texto vigilado)" style="min-width:180px"></span></div>
       <div class="mute" id="vig_casan"></div>
       <div class="fila"><button class="pri" id="vig_anadir">Vigilar</button><button id="vig_probar">Probar aviso</button><button id="vig_cerrar">Cerrar</button></div>
@@ -155,11 +156,35 @@ async function abrir(id, desdeLista) {
   pintar();
 }
 
+// <select> de adónde bajar: bibliotecas, carpetas de descarga y (al descargar) otra cualquiera
+function selectDestino(id, antes, otra) {
+  const NOTA = {comics: "Comics (infantiles)", tebeos: "Tebeos (adultos)", arte: "Arte"};
+  const op = b => `<option value="${esc(b.id)}" ${b.id === antes ? "selected" : ""}>${esc(NOTA[b.nombre.toLowerCase()] || b.nombre)}</option>`;
+  const bibs = (BIBLIOTECAS || []).filter(b => b.tipo !== "descarga"), desc = (BIBLIOTECAS || []).filter(b => b.tipo === "descarga");
+  const hay = (BIBLIOTECAS || []).some(b => b.id === antes) || (otra && antes === "otra");
+  return `<select id="${id}" data-f="${esc(F ? F.id : "")}"><option value="" ${hay ? "" : "selected"} disabled>¿A qué carpeta?</option>` +
+    (bibs.length ? `<optgroup label="Bibliotecas">${bibs.map(op).join("")}</optgroup>` : "") +
+    (desc.length ? `<optgroup label="Carpetas de descarga">${desc.map(op).join("")}</optgroup>` : "") +
+    (otra ? `<option value="otra" ${antes === "otra" && hay ? "selected" : ""}>Otra carpeta…</option>` : "") + `</select>`;
+}
+function tipoDestino(id) { return id === "otra" ? "otra" : ((BIBLIOTECAS || []).find(b => b.id === id) || {}).tipo || ""; }
+function verDestino() {
+  const tipo = tipoDestino($("#biblioteca").value), libre = tipo === "descarga" || tipo === "otra";
+  $("#otra_c").hidden = tipo !== "otra";
+  const uno = [...document.querySelectorAll(".arch")].filter(c => c.checked).length === 1;
+  if ($("#suelto_l")) $("#suelto_l").hidden = !uno;
+  const s = uno && $("#suelto") && $("#suelto").checked;
+  $("#carpeta").hidden = s;
+  $("#sep_c").textContent = s ? (libre ? "/ (el archivo, tal cual)" : "/ " + SUELTOS + " /") : libre ? "/" : "/ Telegram /";
+  $("#nota_destino").textContent = !tipo ? "" : libre ? "Va a esa carpeta, con su portada." :
+    BIB === "Komga" ? "Komga escaneará la biblioteca al acabar." : "Va a la carpeta de la biblioteca, con su portada y su ficha.";
+}
+
 function pintar() {
   const archivos = F.items.filter(i => i.archivo), hechos = archivos.filter(i => i.descargado).length;
   const otros = (F.otros || []).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(" · ");
-  const sel = $("#biblioteca"), antes = sel && sel.dataset.f === F.id ? sel.value : "";
-  const NOTA = {comics: "Comics (infantiles)", tebeos: "Tebeos (adultos)", arte: "Arte"};
+  const sel = $("#biblioteca"), antes = sel && sel.dataset.f === F.id ? sel.value : localStorage.getItem("destino") || "";
+  const rutaAntes = $("#ruta_otra") ? $("#ruta_otra").value : localStorage.getItem("destino_ruta") || "";
   $("#detalle").innerHTML = `
     <div class="cab">${F.foto ? `<img src="/api/r/foto/${encodeURIComponent(F.fuente)}/${F.foto}" alt="">` : ""}
       <div><h2>${esc((F.datos && F.datos.titulo) || F.titulo || "(sin título)")}</h2>
@@ -182,22 +207,28 @@ function pintar() {
         `<label${i.descargado ? ' title="' + esc(i.descargado) + '"' : ""}><input type="checkbox" class="arch" value="${i.archivo}" ${i.descargado ? "" : "checked"}>
           ${i.descargado ? '<span class="enviado">✓</span> ' : ""}${esc(i.nombre)} <span class="mute">${mib(i.bytes)}</span></label>`).join("")}</div>
       <div class="fila" style="margin-top:12px">
-        <select id="biblioteca" data-f="${esc(F.id)}"><option value="" ${antes ? "" : "selected"} disabled>¿A qué carpeta?</option>${(BIBLIOTECAS || []).map(b => `<option value="${esc(b.id)}" ${b.id === antes ? "selected" : ""}>${esc(NOTA[b.nombre.toLowerCase()] || b.nombre)}</option>`).join("")}</select>
-        <span class="mute" id="sep_c">/ Telegram /</span>
+        ${selectDestino("biblioteca", antes, true)}
+        <span class="fila" id="otra_c" hidden style="margin:0;flex:1;min-width:200px"><input type="text" id="ruta_otra" value="${esc(rutaAntes)}"
+          placeholder="Ruta de la carpeta" spellcheck="false" style="flex:1"><button id="elegir_otra" type="button">Elegir…</button></span></div>
+      <div class="fila"><span class="mute" id="sep_c">/ Telegram /</span>
         <input type="text" id="carpeta" value="${esc(F.carpeta)}" style="flex:1;min-width:160px"></div>
       ${SUELTOS ? `<label class="fila" id="suelto_l" title="Un solo archivo: va a la carpeta de tomos sueltos, sin carpeta propia (como los one-shots de Komga)">
         <input type="checkbox" id="suelto"> Tomo suelto: a «${esc(SUELTOS)}», sin carpeta propia</label>` : ""}
-      <div class="fila"><button class="pri" id="descargar">Descargar</button><span class="mute">${BIB === "Komga" ? "Komga escaneará la biblioteca al acabar." : "Va a la carpeta de la biblioteca, con su portada y su ficha."}</span></div>`
+      <div class="fila"><button class="pri" id="descargar">Descargar</button><span class="mute" id="nota_destino"></span></div>`
       : '<p class="mute">Esta ficha no tiene archivos (solo el anuncio).</p>'}
     </section>`;
   if ($("#buscar_datos")) $("#buscar_datos").onclick = buscarDatos;
-  if ($("#suelto")) {          // solo con un archivo marcado; marcado, no hace falta la carpeta de la serie
-    const ver = () => {
-      const uno = [...document.querySelectorAll(".arch")].filter(c => c.checked).length === 1;
-      $("#suelto_l").hidden = !uno;
-      const s = uno && $("#suelto").checked;
-      $("#carpeta").hidden = s; $("#sep_c").textContent = s ? "/ " + SUELTOS + " /" : "/ Telegram /";
+  if ($("#biblioteca")) {      // adónde: biblioteca (/ Telegram / serie), carpeta de descarga (/ serie) u otra cualquiera
+    $("#biblioteca").onchange = () => { localStorage.setItem("destino", $("#biblioteca").value); verDestino(); };
+    $("#ruta_otra").onchange = () => localStorage.setItem("destino_ruta", $("#ruta_otra").value.trim());
+    $("#elegir_otra").onclick = async () => {
+      const r = await elegirCarpeta("¿Adónde lo bajo?", $("#ruta_otra").value.trim());
+      if (r) { $("#ruta_otra").value = r; localStorage.setItem("destino_ruta", r); }
     };
+    verDestino();
+  }
+  if ($("#suelto")) {          // solo con un archivo marcado; marcado, no hace falta la carpeta de la serie
+    const ver = verDestino;
     $("#suelto").onchange = ver;
     document.querySelectorAll(".arch").forEach(c => c.addEventListener("change", ver));
     ["#todos", "#ninguno", "#pendientes"].forEach(k => $(k) && $(k).addEventListener("click", () => setTimeout(ver)));
@@ -258,11 +289,12 @@ async function buscarDatos() {
 async function descargar() {
   const b = $("#descargar"), ids = [...document.querySelectorAll(".arch")].filter(c => c.checked).map(c => +c.value);
   if (!ids.length) return alert("No hay archivos marcados.");
-  if (!$("#biblioteca").value) { $("#biblioteca").focus(); return alert("Elige la carpeta: Arte, Comics (infantiles) o Tebeos (adultos)."); }
+  if (!$("#biblioteca").value) { $("#biblioteca").focus(); return alert("Elige a qué carpeta se baja."); }
+  if ($("#biblioteca").value === "otra" && !$("#ruta_otra").value.trim()) { $("#elegir_otra").click(); return; }
   b.disabled = true;
   try {
     const r = await api("/api/r/descargar", {method: "POST", body: JSON.stringify({
-      ficha: F.id, archivos: ids, biblioteca: $("#biblioteca").value, carpeta: $("#carpeta").value,
+      ficha: F.id, archivos: ids, biblioteca: $("#biblioteca").value, carpeta: $("#carpeta").value, ruta: $("#ruta_otra").value.trim(),
       suelto: !!($("#suelto") && $("#suelto").checked && ids.length === 1)})});
     b.textContent = "En cola ✓"; vigilar();
   } catch (e) { alert(e.message); b.disabled = false; }
@@ -306,8 +338,8 @@ async function verVigilante(previo) {
   if (!BIBLIOTECAS) BIBLIOTECAS = await api("/api/r/bibliotecas").catch(() => []);
   $("#vig_fuente").innerHTML = '<option value="">En todos los canales</option>' +
     FUENTES.map(f => `<option value="${esc(f.clave)}">Solo en ${esc(f.nombre)}</option>`).join("");
-  $("#vig_biblioteca").innerHTML = '<option value="" disabled selected>¿A qué biblioteca?</option>' +
-    BIBLIOTECAS.map(b => `<option value="${esc(b.id)}">${esc(b.nombre)}</option>`).join("");
+  $("#vig_biblioteca").outerHTML = selectDestino("vig_biblioteca", "", false);
+  $("#vig_biblioteca").onchange = () => $("#vig_sep").textContent = tipoDestino($("#vig_biblioteca").value) === "descarga" ? "/" : "/ Telegram /";
   if (previo) {
     $("#vig_texto").value = previo.texto || ""; $("#vig_fuente").value = previo.fuente || "";
     $("#vig_carpeta").value = previo.carpeta || ""; vigCasan();
@@ -335,7 +367,7 @@ function vigPintar() {
   $("#vig_lista").innerHTML = VIG.length ? VIG.map((v, i) => `<div class="fila trab">
     <div style="flex:1"><b>${esc(v.texto)}</b> <span class="etq${v.accion === "descargar" ? " ac" : ""}">${ACCION[v.accion]}</span>
       <div class="mute">${v.fuente ? "solo en " + esc(fuente(v.fuente)) : "en todos los canales"}${v.accion === "descargar" ?
-        ` · a ${esc(bib(v.biblioteca))} / Telegram / ${esc(v.carpeta || v.texto)}` : ""} · desde ${esc(v.creado)}</div></div>
+        ` · a ${esc(bib(v.biblioteca))} ${tipoDestino(v.biblioteca) === "descarga" ? "" : "/ Telegram "}/ ${esc(v.carpeta || v.texto)}` : ""} · desde ${esc(v.creado)}</div></div>
     <button data-quitar="${i}">Quitar</button></div>`).join("") : '<p class="mute">Aún no vigilas ninguna serie.</p>';
   document.querySelectorAll("[data-quitar]").forEach(b => b.onclick = () => {
     const v = VIG[+b.dataset.quitar];
@@ -366,7 +398,7 @@ $("#vig_anadir").onclick = async () => {
   const v = {texto: $("#vig_texto").value.trim(), fuente: $("#vig_fuente").value, accion: $("#vig_accion").value,
              biblioteca: $("#vig_biblioteca").value, carpeta: $("#vig_carpeta").value.trim()};
   if (!v.texto) return $("#vig_texto").focus();
-  if (v.accion === "descargar" && !v.biblioteca) { $("#vig_biblioteca").focus(); return alert("Elige a qué biblioteca se descarga."); }
+  if (v.accion === "descargar" && !v.biblioteca) { $("#vig_biblioteca").focus(); return alert("Elige a qué carpeta se descarga."); }
   if (await vigGuardar([...VIG, v])) { $("#vig_texto").value = ""; $("#vig_carpeta").value = ""; $("#vig_casan").textContent = ""; }
 };
 $("#vig_probar").onclick = async () => {

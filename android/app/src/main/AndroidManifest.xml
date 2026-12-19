@@ -26,7 +26,8 @@
 			android:name=".Principal"
 			android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
 			android:exported="true"
-			android:launchMode="singleTask">
+			android:launchMode="singleTask"
+			android:windowSoftInputMode="adjustResize">
 			<intent-filter>
 				<action android:name="android.intent.action.MAIN" />
 				<category android:name="android.intent.category.LAUNCHER" />

@@ -51,6 +51,7 @@ from pathlib import Path
 
 import requests
 import almacen
+import pendientes
 import config
 from flask import Flask, Response, abort, jsonify, redirect, request, send_from_directory
 
@@ -488,6 +489,7 @@ tg = None
 # ------------------------------------------------------------------ envíos (uno detrás de otro)
 trabajos = {}            # id -> estado visible en la web
 cola = queue.Queue()
+PENDIENTES = pendientes.Pendientes(ESTADO / "envios_pendientes.json", ("en cola", "enviando"))
 
 
 class Parado(Exception):
@@ -565,16 +567,25 @@ def portada_serie(sid):
     return foto(f"{KOMGA}/api/v1/series/{sid}/thumbnail")
 
 
+def ya_mandado(t):
+    """Cuenta un mensaje del envío: True si ya se mandó antes de que la web se cerrara (se retoma sin repetirlo)."""
+    t["_n"] = t.get("_n", 0) + 1
+    return t["_n"] <= t.get("mandados", 0)
+
+
 def mandar(t, archivo, pie=None, **kw):
-    """Al destino que tenía la web cuando el envío se puso en cola."""
+    """Al destino que tenía la web cuando el envío se puso en cola. Lo apunta (t["mandados"]) para retomarlo."""
     comprobar(t)
     try:
-        return tg.ejecutar(tg.cliente.send_file(t["chat"], archivo, caption=pie or None, reply_to=t["responder"], **kw),
-                           3600, trabajo=t)
+        r = tg.ejecutar(tg.cliente.send_file(t["chat"], archivo, caption=pie or None, reply_to=t["responder"], **kw),
+                        3600, trabajo=t)
     except concurrent.futures.CancelledError:
         if t.get("parar"):
             raise Parado() from None
         raise
+    t["mandados"] = t["_n"]
+    PENDIENTES.guardar(trabajos)
+    return r
 
 
 def preparar(b, carpeta, al_avanzar):
@@ -594,18 +605,22 @@ def enviar(t):
     carpeta.mkdir(parents=True, exist_ok=True)
     total = sum(len(g["libros"]) for g in t["grupos"])
     hechos = 0
+    t["_n"] = 0
     try:
-        if t["con_foto"]:
+        if t["con_foto"] and not ya_mandado(t):
             t["fase"] = "foto de la serie con el pie"
             img = portada_serie(t["serie"]) if t["foto"] == "serie" \
                 else primera_pagina(t["grupos"][0]["libros"][0]["id"])
             mandar(t, img, t["pie"])
         primero = True
         for g in t["grupos"]:
-            if g.get("titulo"):
+            if g.get("titulo") and not ya_mandado(t):
                 t["fase"] = f"foto de «{g['titulo']}»"
                 mandar(t, primera_pagina(g["libros"][0]["id"]), g["titulo"])
             for i in range(0, len(g["libros"]), ALBUM):
+                if ya_mandado(t):          # este álbum ya salió antes de cerrarse la web
+                    hechos += len(g["libros"][i:i + ALBUM])
+                    continue
                 if not primero and PAUSA:
                     t["fase"] = f"pausa de {PAUSA} s"
                     fin = time.time() + PAUSA
@@ -645,8 +660,12 @@ def trabajador():
         t = cola.get()
         if t.get("parar"):                       # parado mientras esperaba en la cola
             t["estado"], t["fase"] = "parado", "parado antes de empezar"
+            PENDIENTES.guardar(trabajos)
             continue
+        if t.get("retomado"):                    # de antes de cerrarse la web: que Telegram haya conectado
+            pendientes.esperar(lambda: tg.estado()["conectado"])
         t["estado"], t["inicio"] = "enviando", time.time()
+        PENDIENTES.guardar(trabajos)
         try:
             enviar(t)
         except Parado:
@@ -655,6 +674,7 @@ def trabajador():
             t["estado"], t["fase"] = "error", f"{type(e).__name__}: {e}"
             traceback.print_exc()
         t["fin"] = time.time()
+        PENDIENTES.guardar(trabajos)
 
 
 # ------------------------------------------------------------------ web
@@ -899,6 +919,7 @@ def nuevo_envio():
          "estado": "en cola", "fase": "esperando", "progreso": 0, "creado": time.time()}
     trabajos[t["id"]] = t
     cola.put(t)
+    PENDIENTES.guardar(trabajos)
     return jsonify({"id": t["id"]})
 
 
@@ -909,6 +930,7 @@ def parar_envio(tid):
         return jsonify({"error": "ese envío ya no está"}), 404
     if t["estado"] in ("en cola", "enviando"):
         parar_trabajo(t)
+        PENDIENTES.guardar(trabajos)
     return jsonify({"ok": True})
 
 
@@ -1100,6 +1122,35 @@ def pararse_sola(ocupado_r):
             return
 
 
+def aviso_android(ocupado_r):
+    """En Android, el aviso fijo dice lo que se está subiendo o bajando, con su progreso (Servidor.trabajando):
+    así se ve que la web sigue viva con la app cerrada y Android la deja en primer plano."""
+    from java import jclass
+    servidor = jclass("io.github.volteret4.comicstelegram.Servidor")
+    antes = None
+    while True:
+        time.sleep(2)
+        try:
+            vivos = [("Enviando", t) for t in list(trabajos.values()) if t["estado"] in ("en cola", "enviando")]
+            vivos += [("Bajando", t) for t in list(getattr(ocupado_r, "trabajos", {}).values())
+                      if t["estado"] in ("en cola", "descargando")]
+            activo = next(((q, t) for q, t in vivos if t["estado"] != "en cola"), None)
+            if not vivos:
+                ahora = (None, None, -1, 0)
+            elif activo:
+                q, t = activo
+                ahora = (f"{q} «{t.get('titulo') or '…'}»", t.get("fase") or "", int((t.get("progreso") or 0) * 100),
+                         len(vivos) - 1)
+            else:
+                ahora = (f"{len(vivos)} en cola", "esperando", -1, len(vivos))
+            if ahora != antes:
+                servidor.trabajando(*ahora)
+                antes = ahora
+        except Exception:           # noqa: BLE001 — el aviso no puede tirar la web
+            traceback.print_exc()
+            time.sleep(30)
+
+
 @app.get("/api/funcionamiento")
 def ver_funcionamiento():
     return jsonify({"modo": FUNCIONAMIENTO, "desde": time.strftime("%Y-%m-%d %H:%M", time.localtime(_uso["desde"])),
@@ -1141,12 +1192,18 @@ def main():
     migrar_json()
     tg = Telegram()
     print("Telegram:", tg.estado(), flush=True)
+    for t in PENDIENTES.retomar():             # lo que quedó a medias al cerrarse la web
+        print("Se retoma el envío", t.get("titulo"), flush=True)
+        trabajos[t["id"]] = t
+        cola.put(t)
     threading.Thread(target=trabajador, daemon=True, name="envios").start()
     threading.Thread(target=reenganchar_ahora, daemon=True, name="reenganchar").start()
     import recibir
     ocupado_r = recibir.montar(app, tg=lambda: tg, bd=BD, estado=ESTADO, cache=CACHE, bibliotecas=bibliotecas_locales,
                                escanear=escanear_biblioteca, series_komga=titulos_komga, aplicar_komga=aplicar_en_komga,
                                sincronizado=SINCRONIZADO.set if SINCRONIZA else None)
+    if config.ANDROID:
+        threading.Thread(target=aviso_android, args=(ocupado_r,), daemon=True, name="aviso").start()
     if FUNCIONAMIENTO == "cada":
         threading.Thread(target=pararse_sola, args=(ocupado_r,), daemon=True, name="pararse").start()
     esperar_puerto()
