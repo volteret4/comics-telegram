@@ -162,6 +162,6 @@ def arrancar(casa, casa_comics, libs, temporal, apk):
     except SystemExit as e:
         # falta algo en la configuración (en el ordenador lo dice y termina): la app vuelve a arrancar la web solo
         # con el asistente (/configurar) y enseña el motivo (Principal, aviso_web.txt)
-        print("La web no arranca:", e, flush=True)
+        print("La app no arranca:", e, flush=True)
         (Path(casa) / "aviso_web.txt").write_text(str(e), encoding="utf-8")
         forzar.write_text("1", encoding="utf-8")

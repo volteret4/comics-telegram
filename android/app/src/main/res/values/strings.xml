@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 	<string name="app_name">Cómics Telegram</string>
-	<string name="canal">Web en marcha</string>
-	<string name="en_marcha">La web está en marcha (envíos, descargas y vigilante)</string>
+	<string name="canal">App en marcha</string>
+	<string name="en_marcha">La app está en marcha (envíos, descargas y vigilante)</string>
 	<string name="parar">Parar</string>
 	<string name="arrancando">Arrancando…\n\nLa primera vez tarda un poco más.</string>
-	<string name="no_arranca">La web no arranca:\n\n%1$s\n\nÚltimas líneas de web.log:\n\n%2$s</string>
+	<string name="no_arranca">La app no arranca:\n\n%1$s\n\nÚltimas líneas de web.log:\n\n%2$s</string>
 	<string name="revisa">Revisa la configuración</string>
-	<string name="entrar">Usuario y contraseña de la web</string>
+	<string name="entrar">Usuario y contraseña de la app</string>
 	<string name="usuario">Usuario</string>
 	<string name="contrasena">Contraseña</string>
 	<string name="archivos_t">Acceso a los archivos</string>
@@ -27,7 +27,7 @@
 	<string name="bienvenida">Bienvenida</string>
 	<string name="atras">Atrás</string>
 	<string name="carpeta_rara">Esa carpeta no tiene ruta en el móvil: elige una de la memoria interna o de la tarjeta.</string>
-	<string name="parar_todo">Parar la web</string>
+	<string name="parar_todo">Parar la app</string>
 	<plurals name="mas_en_cola">
 		<item quantity="one"> · y %d más en cola</item>
 		<item quantity="other"> · y %d más en cola</item>

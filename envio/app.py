@@ -724,7 +724,7 @@ def sin_configurar():
     if not MODO_CONFIG or request.path.startswith(("/configurar", "/api/configurar", "/static/", "/api/hola")):
         return None
     if request.path.startswith("/api/"):
-        return jsonify({"error": "falta configurar la web: abre /configurar"}), 503
+        return jsonify({"error": "falta configurar la app: abre /configurar"}), 503
     return redirect("/configurar")
 
 

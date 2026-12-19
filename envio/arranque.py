@@ -50,7 +50,7 @@ def _lnk(ruta, fondo):
     args = f'"{ABRIR}"' + (" --fondo" if fondo else "")
     ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('" + q(ruta) + "');"
           f"$s.TargetPath='{q(config.python_sin_ventana())}';$s.Arguments='{q(args)}';"
-          f"$s.WorkingDirectory='{q(config.RAIZ)}';$s.Description='Abre la web de Cómics Telegram';$s.Save()")
+          f"$s.WorkingDirectory='{q(config.RAIZ)}';$s.Description='Abre la app de Cómics Telegram';$s.Save()")
     subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
                    check=True, capture_output=True, timeout=60, creationflags=0x08000000)
 
@@ -58,7 +58,7 @@ def _lnk(ruta, fondo):
 # ------------------------------------------------------------------ Linux
 def _desktop(fondo):
     exe = f'"{sys.executable}" "{ABRIR}"' + (" --fondo" if fondo else "")
-    return ("[Desktop Entry]\nType=Application\nName=" + NOMBRE + "\nComment=Abre la web de Cómics Telegram\n"
+    return ("[Desktop Entry]\nType=Application\nName=" + NOMBRE + "\nComment=Abre la app de Cómics Telegram\n"
             f"Exec={exe}\nIcon=applications-graphics\nTerminal=false\nCategories=Network;Graphics;\n"
             + ("X-GNOME-Autostart-enabled=true\n" if fondo else ""))
 

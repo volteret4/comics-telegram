@@ -34,7 +34,7 @@ class Pendientes:
         except (OSError, ValueError):
             return []
         for t in lista:
-            t.update(estado="en cola", fase="retomado: la web se cerró a medias", retomado=time.time())
+            t.update(estado="en cola", fase="retomado: la app se cerró a medias", retomado=time.time())
         return lista
 
 
