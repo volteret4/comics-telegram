@@ -75,6 +75,14 @@ USUARIO = os.environ.get("ENVIO_USUARIO", "")
 CLAVE = os.environ.get("ENVIO_CLAVE", "")
 PUERTO = int(os.environ.get("ENVIO_PUERTO") or "8796")
 # Partes de la web que se usan: enviar (Komga -> Telegram), recibir (Telegram -> Komga) o las dos
+# FUNCIONAMIENTO: siempre (en marcha todo el tiempo), cada (se arranca cada SINCRONIZAR_CADA horas para sincronizar y
+# se para sola al acabar o tras INACTIVA minutos sin usarla) o manual (en marcha desde que se abre hasta que se para)
+FUNCIONAMIENTO = os.environ.get("FUNCIONAMIENTO", "siempre").strip() or "siempre"
+SINCRONIZA = os.environ.pop("COMICS_SINCRONIZA", "") == "1"      # arrancada por el programador o la alarma
+config.ENTORNO_ORIGINAL.pop("COMICS_SINCRONIZA", None)              # al reiniciar, ya no
+INACTIVA = int(os.environ.get("COMICS_INACTIVA") or "10")      # minutos sin usarla para pararse (modo cada)
+_uso = {"ultimo": time.time(), "desde": time.time()}
+SINCRONIZADO = threading.Event()        # la lectura y las descargas de la sincronización han acabado
 MODOS = {m.strip().lower() for m in os.environ.get("MODOS", "enviar,recibir").split(",") if m.strip()} or {"enviar", "recibir"}
 HOST = os.environ.get("ENVIO_HOST") or "127.0.0.1"
 SOLO_LOCAL = HOST in ("127.0.0.1", "localhost", "::1")
@@ -657,6 +665,12 @@ def hola():
 
 
 @app.before_request
+def apuntar_uso():
+    if request.path != "/api/hola":        # /api/hola es el latido de la app de Android, no alguien usándola
+        _uso["ultimo"] = time.time()
+
+
+@app.before_request
 def autenticar():
     if request.path == "/api/hola":
         return None
@@ -1069,6 +1083,29 @@ def parar(espera=1.0):
     threading.Thread(target=hacer, daemon=True).start()
 
 
+def pararse_sola(ocupado_r):
+    """FUNCIONAMIENTO=cada: se para cuando no queda nada que hacer (sincronizada, si se arrancó para eso; sin
+    envíos ni descargas) y nadie la ha usado en INACTIVA minutos."""
+    while True:
+        time.sleep(30)
+        if SINCRONIZA and not SINCRONIZADO.is_set():
+            continue
+        if ocupado_r() or any(t["estado"] in ("en cola", "enviando") for t in list(trabajos.values())):
+            _uso["ultimo"] = max(_uso["ultimo"], time.time() - 60)   # al acabar, un poco de margen
+            continue
+        if time.time() - _uso["ultimo"] > INACTIVA * 60:
+            print(f"Sin nada que hacer ni nadie usándola en {INACTIVA} minutos: se para hasta la próxima sincronización",
+                  flush=True)
+            parar(0)
+            return
+
+
+@app.get("/api/funcionamiento")
+def ver_funcionamiento():
+    return jsonify({"modo": FUNCIONAMIENTO, "desde": time.strftime("%Y-%m-%d %H:%M", time.localtime(_uso["desde"])),
+                    "sincronizando": SINCRONIZA and not SINCRONIZADO.is_set(), "inactiva": INACTIVA})
+
+
 def esperar_puerto():
     """Al reiniciar, el proceso de antes puede tardar un poco en soltar el puerto."""
     for _ in range(40):
@@ -1107,8 +1144,11 @@ def main():
     threading.Thread(target=trabajador, daemon=True, name="envios").start()
     threading.Thread(target=reenganchar_ahora, daemon=True, name="reenganchar").start()
     import recibir
-    recibir.montar(app, tg=lambda: tg, bd=BD, estado=ESTADO, cache=CACHE, bibliotecas=bibliotecas_locales,
-                   escanear=escanear_biblioteca, series_komga=titulos_komga, aplicar_komga=aplicar_en_komga)
+    ocupado_r = recibir.montar(app, tg=lambda: tg, bd=BD, estado=ESTADO, cache=CACHE, bibliotecas=bibliotecas_locales,
+                               escanear=escanear_biblioteca, series_komga=titulos_komga, aplicar_komga=aplicar_en_komga,
+                               sincronizado=SINCRONIZADO.set if SINCRONIZA else None)
+    if FUNCIONAMIENTO == "cada":
+        threading.Thread(target=pararse_sola, args=(ocupado_r,), daemon=True, name="pararse").start()
     esperar_puerto()
     app.run(host=HOST, port=PUERTO, threaded=True)
 

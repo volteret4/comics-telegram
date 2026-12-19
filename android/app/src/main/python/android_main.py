@@ -137,6 +137,10 @@ def _datos_web(apk):
 
 def arrancar(casa, casa_comics, libs, temporal, apk):
     os.environ.update(HOME=casa, COMICS_ANDROID="1", COMICS_CASA=casa_comics, TMPDIR=temporal)
+    marca = os.path.join(casa, ".local", "state", "comics_envio", "sincronizar_ahora")   # la dejó la alarma (Servidor.java)
+    if os.path.exists(marca):
+        os.remove(marca)
+        os.environ["COMICS_SINCRONIZA"] = "1"
     _datos_web(apk)
     import config            # lee la configuración y hace la mudanza de la carpeta de datos, si toca
     config.DATOS.mkdir(parents=True, exist_ok=True)

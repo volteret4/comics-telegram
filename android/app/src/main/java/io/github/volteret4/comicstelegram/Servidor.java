@@ -1,5 +1,6 @@
 package io.github.volteret4.comicstelegram;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -22,6 +23,7 @@ import com.chaquo.python.android.AndroidPlatform;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -36,6 +38,7 @@ public class Servidor extends Service {
 	static final String TAG = "ComicsTelegram";
 	static final String PARAR = "io.github.volteret4.comicstelegram.PARAR";
 	static final String PARADA = "io.github.volteret4.comicstelegram.PARADA";   // a Principal: cierra la ventana
+	static final String SINCRONIZAR = "io.github.volteret4.comicstelegram.SINCRONIZAR";   // la alarma, a Arranque
 	static final int PUERTO = 8796;
 	private static final String CANAL = "web";
 	private static Servidor yo;
@@ -58,6 +61,41 @@ public class Servidor extends Service {
 		else c.startService(i);
 	}
 
+	/**
+	 * La alarma de «Sincronizar cada X horas»: a los minutos de sincronizar_android (lo escribe envio/arranque.py),
+	 * o ninguna si no está. Inexacta (Android la junta con otras para gastar menos batería).
+	 */
+	static void programar(Context c) {
+		AlarmManager am = c.getSystemService(AlarmManager.class);
+		PendingIntent pi = PendingIntent.getBroadcast(c, 2, new Intent(c, Arranque.class).setAction(SINCRONIZAR),
+				PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+		long minutos = 0;
+		try {
+			File f = new File(datos(c), "sincronizar_android");
+			if (f.exists()) minutos = Long.parseLong(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).trim());
+		} catch (Exception e) {
+			Log.w(TAG, "sincronizar_android", e);
+		}
+		am.cancel(pi);
+		if (minutos > 0) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + minutos * 60_000L, pi);
+	}
+
+	/** Arranca la web para sincronizar (Python lo ve en la marca «sincronizar_ahora» y se para sola al acabar). */
+	static void sincronizar(Context c) {
+		try (FileOutputStream f = new FileOutputStream(new File(datos(c), "sincronizar_ahora"))) {
+			f.write('1');
+		} catch (Exception e) {
+			Log.w(TAG, "sincronizar_ahora", e);
+		}
+		try {
+			arrancar(c);
+		} catch (RuntimeException e) {
+			// Android 12+ no deja arrancar un servicio en primer plano desde segundo plano si la app tiene
+			// restricciones de batería: Principal las pide quitar
+			Log.w(TAG, "No se puede arrancar para sincronizar", e);
+		}
+	}
+
 	/** Desde Python (app.py, parar()): la web se para hasta que se vuelva a abrir la app. */
 	public static void parar() {
 		Servidor s = yo;
@@ -69,6 +107,7 @@ public class Servidor extends Service {
 		super.onCreate();
 		yo = this;
 		primerPlano();
+		programar(this);       // abrirla a mano también cuenta: la próxima sincronización, a X horas de ahora
 		PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
 		cerrojo = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ComicsTelegram:web");
 		cerrojo.setReferenceCounted(false);

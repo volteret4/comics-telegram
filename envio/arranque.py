@@ -9,6 +9,12 @@ y abre el navegador (salvo al arrancar el ordenador, con --fondo).
   (iniciar.command de la carpeta del programa).
 - Android (la app): un archivo en la carpeta de datos de siempre que lee la app al encender el móvil; sin acceso
   directo (ya está el icono de la app).
+
+Funcionamiento «sincronizar cada X horas» (FUNCIONAMIENTO=cada, SINCRONIZAR_CADA): la web no está siempre en marcha.
+- Android: sincronizar_android (minutos) en la carpeta de datos de siempre; la app pone con él una alarma que
+  arranca la web para sincronizar (Servidor.programar).
+- Ordenador: lo que arranca al entrar es abrir.py --fondo, que en este modo se queda como programador: cada X
+  horas pone la web en marcha para sincronizar (si no lo está ya). lanzar_programador() lo pone en marcha ahora.
 """
 import os
 import plistlib
@@ -81,6 +87,29 @@ def _ruta_acceso():
 def estado():
     a = _ruta_acceso()
     return {"arranque": _ruta_arranque().exists(), "acceso": bool(a and a.exists()), "puede_acceso": a is not None}
+
+
+def sincronizar(minutos):
+    """Android: cada cuántos minutos la arranca la alarma de la app para sincronizar (0: nunca)."""
+    if not config.ANDROID:
+        return
+    p = config.POR_DEFECTO / "sincronizar_android"
+    if minutos:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(str(int(minutos)), encoding="utf-8")
+    else:
+        p.unlink(missing_ok=True)
+
+
+def lanzar_programador():
+    """Ordenador, modo «cada X horas»: pone en marcha abrir.py --fondo (el programador), sin ventana. Si ya hay
+    uno, el nuevo se va solo."""
+    if config.ANDROID:
+        return
+    kw = {"creationflags": 0x00000008 | 0x00000200 | 0x08000000} if WIN else {"start_new_session": True}
+    subprocess.Popen([str(config.python_sin_ventana()), str(ABRIR), "--fondo"], cwd=str(config.RAIZ),
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     env={k: v for k, v in config.ENTORNO_ORIGINAL.items() if k != "COMICS_SINCRONIZA"}, **kw)
 
 
 def arranque(si):

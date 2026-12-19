@@ -69,10 +69,12 @@ CLAVES = {
 ROTULO = {k: set(v) for k, v in CLAVES.items()}
 
 
-def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, aplicar_komga=None):
+def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, aplicar_komga=None, sincronizado=None):
     """Añade /recibir y /api/r/* a la app. tg() da el cliente de Telegram; bibliotecas() la lista de
     {id, nombre, carpeta} de Komga que están en este disco; escanear(id) pide un escaneo; series_komga()
-    los títulos de las series que ya hay en Komga."""
+    los títulos de las series que ya hay en Komga. Con sincronizado (arrancada para sincronizar), lee todo nada
+    más empezar, espera a que acaben las descargas (las del vigilante también) y lo llama.
+    Devuelve ocupado(): si está leyendo o bajando algo."""
     R = Path(estado) / "recibir"          # aquí estaban los .json de antes
     FOTOS = Path(cache) / "recibir"
     FOTOS.mkdir(parents=True, exist_ok=True)
@@ -202,6 +204,18 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
 
     def en_segundo_plano(solo=None):
         threading.Thread(target=leer_fuentes, args=(solo,), daemon=True, name="recibir-leer").start()
+
+    def ocupado():
+        return lect["estado"] == "leyendo" or any(t["estado"] in ("en cola", "descargando") for t in list(trabajos.values()))
+
+    def sincronizar():
+        time.sleep(3)
+        leer_fuentes()
+        time.sleep(5)
+        while ocupado():
+            time.sleep(10)
+        print("Sincronización terminada", flush=True)
+        sincronizado()
 
     def periodico():
         time.sleep(60)
@@ -843,4 +857,7 @@ def montar(app, *, tg, bd, estado, cache, bibliotecas, escanear, series_komga, a
     migrar_json()
     threading.Thread(target=trabajador, daemon=True, name="recibir-descargas").start()
     threading.Thread(target=periodico, daemon=True, name="recibir-periodico").start()
+    if sincronizado:
+        threading.Thread(target=sincronizar, daemon=True, name="sincronizar").start()
     threading.Thread(target=trabajador_datos, daemon=True, name="recibir-datos").start()
+    return ocupado

@@ -315,6 +315,17 @@ def montar(app, *, modo_config, tg, reiniciar, parar, con_clave):
                 return jsonify({"error": "Falta la clave de API de Komga."})
             val.update(CARPETAS="", KOMGA_URL=(d.get("komga_url") or "").strip().rstrip("/"), KOMGA_API_KEY=key,
                        KOMGA_RUTAS=";".join(f"{k}={v}" for k, v in (d.get("rutas") or {}).items() if v.strip()))
+        # funcionamiento: siempre en marcha, sincronizar cada X horas (y pararse) o solo cuando se abre
+        modo = d.get("funcionamiento") if d.get("funcionamiento") in ("siempre", "cada", "manual") else "siempre"
+        if modo == "cada" and "recibir" not in modos:
+            modo = "manual"
+        try:
+            horas = min(168.0, max(0.25, float(str(d.get("cada_horas") or 6).replace(",", "."))))
+            minutos = min(1440, max(0, int(d.get("cada_min") if d.get("cada_min") not in (None, "") else 60)))
+        except ValueError:
+            return jsonify({"error": "Cada cuánto: pon un número."})
+        val.update(FUNCIONAMIENTO=modo, SINCRONIZAR_CADA=f"{horas:g}", RECIBIR_CADA=str(minutos))
+        d["arranque"] = modo != "manual"
         # tomos sueltos: una subcarpeta de cada biblioteca (como el directorio de one-shots de Komga)
         val.update(CARPETA_SUELTOS=re.sub(r"[;=\\/]|\.\.", " ", d.get("sueltos") or "").strip())
         val.update(GEMINI_API_KEY=secreto("GEMINI_API_KEY", d.get("gemini")),
@@ -356,6 +367,12 @@ def montar(app, *, modo_config, tg, reiniciar, parar, con_clave):
             arranque.arranque(bool(d.get("arranque")))
         except Exception as e:      # noqa: BLE001
             avisos.append(f"No se ha podido {'poner' if d.get('arranque') else 'quitar'} el arranque automático ({e}).")
+        try:
+            arranque.sincronizar(round(horas * 60) if modo == "cada" else 0)
+            if modo == "cada":
+                arranque.lanzar_programador()
+        except Exception as e:      # noqa: BLE001
+            avisos.append(f"No se ha podido programar la sincronización ({e}).")
         try:
             arranque.acceso(bool(d.get("acceso_directo")))
         except Exception as e:      # noqa: BLE001

@@ -14,6 +14,11 @@ carpetas, una por serie.
 - **Datos y portadas**: en la ficha de una serie, «Buscar datos y portada» enseña lo que tienen Open Library,
   AniList, Google Books y ComicVine (con portada) para elegir. Recibir hace las fichas solo. Open Library y AniList
   no piden clave; Gemini (clasifica género, edad…) y Google Books piden una clave **gratuita** (Ajustes › Datos, portadas y avisos).
+- **Funcionamiento** (Ajustes): siempre en marcha (lee los canales cada N minutos), **sincronizar cada X horas**
+  (se pone en marcha sola, lee los canales, el vigilante avisa y baja lo suyo, espera a que acaben las descargas y se
+  para; si la abres tú, se para tras 10 minutos sin usarla) o solo cuando la abres. Ahí mismo, «Sincronizar ahora»
+  y «Parar la web». En Android lo lanza una alarma del sistema (la app no debe tener restricciones de batería); en
+  el ordenador, `abrir.py --fondo` (lo que arranca al entrar) se queda de programador.
 - **Tomos sueltos**: en Ajustes › Biblioteca, una carpeta dentro de cada biblioteca (p. ej. «Sueltos») para libros y
   cómics de un solo tomo: cada archivo es una serie, como el «directorio de one-shots» de Komga (con Komga, pon el
   mismo nombre allí). Al bajar de Telegram un solo archivo, «Tomo suelto» lo deja ahí, con su portada al lado.
@@ -60,7 +65,7 @@ elige), para que las actualizaciones no pierdan nada.
 configurar, la web solo enseña el asistente (`/configurar`): pregunta cada dato con ejemplos, entra en Telegram
 (el código se escribe en la página), guarda la configuración en la carpeta de datos, pone el arranque automático al
 entrar en el ordenador y un acceso directo, y se reinicia con lo nuevo. Después está en **Ajustes** (el engranaje de arriba): una lista de
-opciones que se abren y guardan cada una por separado, y la de parar la web.
+opciones que se abren y guardan cada una por separado (parar la web está en «Funcionamiento»).
 
 | | Windows | Linux o Mac |
 |---|---|---|
@@ -68,7 +73,7 @@ opciones que se abren y guardan cada una por separado, y la de parar la web.
 | Ajustes | `configurar.bat` o «Ajustes» en la web | `.venv/bin/python abrir.py --ajustes` |
 | Arranque automático | carpeta Inicio | Linux: `~/.config/autostart`; Mac: `~/Library/LaunchAgents` |
 
-En Ajustes (opción «Datos, arranque y copia») se puede **exportar** la configuración a un archivo (con las claves, sin la sesión
+En Ajustes (opción «Datos y copia de la configuración») se puede **exportar** la configuración a un archivo (con las claves, sin la sesión
 de Telegram) e **importarla** en otro aparato, también desde la bienvenida de la primera vez.
 
 `/configurar` solo funciona desde el propio ordenador (`localhost`), salvo si la web tiene usuario y contraseña. Las

@@ -37,6 +37,8 @@
   ol li { margin:4px 0; }
   .check { display:flex; gap:10px; align-items:flex-start; margin:10px 0; } .check span small { display:block; color:var(--mute); }
   #espera { text-align:center; padding:30px 0; }
+  .fila-r.sub { margin:-2px 0 12px 30px; flex-wrap:wrap; } .fila-r.sub span { width:auto; }
+  .fila-r input.num { flex:none; width:70px; text-align:center; }
   /* Ajustes (no la primera vez): una lista de opciones, como los ajustes de cualquier app */
   .menu { display:flex; flex-direction:column; margin:0 -6px; }
   .menu button { display:flex; align-items:center; gap:12px; text-align:left; background:none; border:0; border-bottom:1px solid var(--borde);
@@ -398,13 +400,11 @@ const PASOS = {
     pintar() {
       const sis = INFO.sistema, acc = {windows: "Un acceso directo «Cómics Telegram» en el escritorio", linux: "«Cómics Telegram» en el menú de aplicaciones"}[sis];
       // en Android la carpeta de datos es siempre la de la app: así no se pierde nada al actualizarla
-      return `<h2>${ANDROID() ? "Cómo arranca" : "Dónde se guarda y cómo arranca"} <small class="nota">(opcional)</small></h2>
+      return `<h2>${ANDROID() ? "Copia de la configuración" : "Datos y copia de la configuración"} <small class="nota">(opcional)</small></h2>
         ${ANDROID() ? "" : `<p><b>Carpeta de datos</b>: tu configuración (con las claves), la sesión de Telegram y lo que la web recuerda.</p>
         <div class="fila-r"><code class="ruta" id="ruta_d">${esc(d.datos)}</code><button id="cambiar_d">Cambiar…</button>
         ${d.datos !== INFO.datos_defecto ? `<button id="defecto_d">La de siempre</button>` : ""}</div>
         <p class="nota">Si la cambias, lo que ya hay se mueve allí. No la pongas en una carpeta compartida ni en la nube: tiene tu sesión de Telegram.</p>`}
-        <label class="check"><input type="checkbox" id="arranque" ${d.arranque ? "checked" : ""}>
-          <span>Arrancar sola al encender el ${EQ()}<small>Se queda funcionando en segundo plano, ${ANDROID() ? "con un aviso fijo en la barra de notificaciones" : "sin ventanas"}, para leer Telegram y avisarte.</small></span></label>
         ${acc ? `<label class="check"><input type="checkbox" id="acceso_directo" ${d.acceso_directo ? "checked" : ""}><span>${acc}<small>Para abrir la web.</small></span></label>` : ""}
         <p style="margin-top:18px"><b>Copia de la configuración</b>: para llevarla a otro aparato o guardarla por si acaso
         (lleva tus claves; la sesión de Telegram no va).</p>
@@ -422,6 +422,42 @@ const PASOS = {
       if ($("#defecto_d")) $("#defecto_d").onclick = () => { leerCampos(); d.datos = INFO.datos_defecto; mostrar(); };
     }
   },
+  funcionamiento: {
+    pintar() {
+      const sinc = recibe();
+      return `<h2>Funcionamiento</h2>` +
+        opcion("funcionamiento", "siempre", "Siempre en marcha", `Arranca sola al encender el ${EQ()} y se queda funcionando
+          ${ANDROID() ? "(con un aviso fijo en la barra de notificaciones)" : "en segundo plano, sin ventanas"}${sinc ? ": lee los canales y el vigilante avisa al momento" : ""}.`) +
+        `<div class="fila-r sub" data-de="siempre"${sinc ? "" : " hidden"}><span>Leer los canales cada</span><input id="cada_min" class="num" type="text" inputmode="numeric" value="${esc(d.cada_min)}"> minutos <small class="nota">(0: solo a mano)</small></div>` +
+        (sinc ? opcion("funcionamiento", "cada", "Sincronizar cada cierto tiempo", `Se pone en marcha sola cada X horas, lee los canales
+          (el vigilante avisa y baja lo suyo), espera a que acaben las descargas y se para. Si la abres tú, se para cuando
+          llevas 10 minutos sin usarla. Gasta mucha menos batería.`) +
+        `<div class="fila-r sub" data-de="cada"><span>Cada</span><input id="cada_horas" class="num" type="text" inputmode="decimal" value="${esc(d.cada_horas)}"> horas</div>` +
+        (ANDROID() ? `<p class="nota sub" data-de="cada">Para que Android la deje arrancar sola, la app no puede tener restricciones de batería (lo pide al abrirla).</p>` : "") : "") +
+        opcion("funcionamiento", "manual", "Solo cuando la abro", `Se pone en marcha al abrir${ANDROID() ? " la app" : "la"} y sigue hasta que la paras${ANDROID() ? " (botón «Parar» del aviso)" : ""}.`) +
+        (INFO.primera_vez ? "" : `<h3 style="margin-top:22px">Ahora</h3><p class="nota" id="estado_fu"></p>
+          <div class="fila-r">${sinc ? `<button id="sinc_ya">Sincronizar ahora</button>` : ""}<button id="parar">Parar la web</button></div>`);
+    },
+    montar() {
+      const ver = () => document.querySelectorAll(".sub").forEach(x => x.hidden = x.dataset.de !== document.querySelector("input[name=funcionamiento]:checked")?.value
+        || (x.dataset.de === "siempre" && !recibe()));
+      document.querySelectorAll("input[name=funcionamiento]").forEach(i => i.onchange = ver);
+      ver();
+      if ($("#parar")) $("#parar").onclick = pararWeb;
+      if ($("#estado_fu")) fetch("/api/funcionamiento").then(r => r.json()).catch(() => null).then(j => {
+        if (j) $("#estado_fu").textContent = `En marcha desde ${j.desde}${j.sincronizando ? " · sincronizando" : ""}` +
+          (j.modo === "cada" ? ` · se parará sola tras ${j.inactiva} minutos sin usarla` : "") + ".";
+      });
+      if ($("#sinc_ya")) $("#sinc_ya").onclick = async () => {
+        const r = await fetch("/api/r/actualizar", {method: "POST", headers: {"X-Comics": "1"}}).catch(() => null);
+        $("#estado_fu").textContent = r && r.ok ? "Leyendo los canales: el vigilante avisará y bajará lo suyo (mira la Cola)." : "No se ha podido.";
+      };
+    },
+    ok() {
+      if (d.funcionamiento === "cada" && !(+String(d.cada_horas).replace(",", ".") >= 0.25)) return "Cada cuántas horas: un número (mínimo 0,25).";
+      if (d.funcionamiento === "siempre" && !/^\d+$/.test(String(d.cada_min))) return "Cada cuántos minutos: un número (0 = solo a mano).";
+    }
+  },
   final: {
     pintar() {
       const modos = {enviar: "Cómic → Telegram", recibir: "Telegram → Cómic", ambas: "las dos"}[d.modos];
@@ -431,14 +467,12 @@ const PASOS = {
         <li>Telegram: <b>${esc(d.cuenta)}</b></li>
         <li>Acceso: <b>${d.acceso === "red" ? "también desde casa" : "solo este " + EQ()}</b></li>
         <li>Datos en <code>${esc(d.datos)}</code></li>
-        <li>${d.arranque ? "Arranca sola al encender el " + EQ() : "No arranca sola: ábrela con " + ({windows: "el acceso directo", android: "la app"}[INFO.sistema] || "abrir.py")}</li></ul>
+        <li>${FUNC()}</li></ul>
         <p>Al pulsar <b>Guardar</b> la web se reinicia con la configuración nueva (tarda unos segundos).</p>
-        ${INFO.primera_vez ? "" : `<p class="nota" style="margin-top:22px">¿Quieres pararla hasta la próxima vez que ${ANDROID() ? "abras la app" : "enciendas el ordenador"}? <button id="parar">Parar la web</button></p>`}
         <p id="estado_f"></p>`;
     },
     montar() {
       $("#adelante").textContent = "Guardar";
-      if ($("#parar")) $("#parar").onclick = pararWeb;
     },
     ok() { return guardarTodo(); }
   },
@@ -478,8 +512,9 @@ const OPCIONES = () => [
   ["sesion", "Cuenta de Telegram", d.cuenta || "sin entrar"],
   ["extras", "Datos, portadas y avisos", ["GEMINI_API_KEY", "GOOGLE_BOOKS_API_KEY", "VIGILANTE_BOT_TOKEN"].filter(k => INFO.tiene[k])
     .map(k => ({GEMINI_API_KEY: "Gemini", GOOGLE_BOOKS_API_KEY: "Google Books", VIGILANTE_BOT_TOKEN: "bot"})[k]).join(", ") || "Open Library y AniList (sin claves)"],
+  ["funcionamiento", "Funcionamiento", FUNC() + " · sincronizar o parar ahora"],
   ["acceso", "Acceso", d.acceso === "red" ? "También desde otros aparatos de casa" : "Solo desde este " + EQ()],
-  ["datos", ANDROID() ? "Arranque y copia de la configuración" : "Datos, arranque y copia", (d.arranque ? "Arranca sola" : "No arranca sola") + " · exportar, importar"],
+  ["datos", ANDROID() ? "Copia de la configuración" : "Datos y copia de la configuración", ANDROID() ? "Exportar, importar" : "Carpeta de datos · exportar, importar"],
 ];
 
 function menu() {
@@ -488,10 +523,8 @@ function menu() {
   $("#pasos").hidden = true;
   $("#botones").hidden = true;
   $("#cuerpo").innerHTML = `<h2>Ajustes</h2><div class="menu">` +
-    OPCIONES().map(([k, t, r]) => `<button data-p="${k}"><div><b>${esc(t)}</b><small>${esc(r)}</small></div></button>`).join("") +
-    `<button class="peligro" id="parar_m"><div><b>Parar la web</b><small>Hasta que ${ANDROID() ? "vuelvas a abrir la app" : "la vuelvas a abrir"}</small></div></button></div>`;
+    OPCIONES().map(([k, t, r]) => `<button data-p="${k}"><div><b>${esc(t)}</b><small>${esc(r)}</small></div></button>`).join("") + `</div>`;
   $("#cuerpo").querySelectorAll("[data-p]").forEach(b => b.onclick = () => abrirOpcion(b.dataset.p));
-  $("#parar_m").onclick = pararWeb;
 }
 
 function abrirOpcion(k) {
@@ -518,11 +551,18 @@ function campoSueltos(komga) {
     Vacía: los archivos sueltos en la raíz de la biblioteca ya cuentan así.</p></div>`;
 }
 
+// Cómo funciona, en una frase
+function FUNC() {
+  if (d.funcionamiento === "cada") return `Sincroniza cada ${d.cada_horas} h y se para`;
+  if (d.funcionamiento === "manual") return "Solo cuando la abres";
+  return "Siempre en marcha" + (recibe() && +d.cada_min ? `, lee cada ${d.cada_min} min` : "");
+}
+
 function lista() {
   const l = INFO.primera_vez ? ["bienvenida"] : [];
   l.push("que", "biblio", "codigos", "sesion");
   l.push("extras");
-  l.push("acceso", "datos", "final");
+  l.push("funcionamiento", "acceso", "datos", "final");
   return l;
 }
 
@@ -587,6 +627,8 @@ async function iniciar() {
     usuario: v.ENVIO_USUARIO || "", contrasena: "",
     datos: INFO.datos,
     arranque: INFO.primera_vez ? true : ar.arranque,
+    funcionamiento: v.FUNCIONAMIENTO || (INFO.primera_vez || ar.arranque ? "siempre" : "manual"),
+    cada_horas: v.SINCRONIZAR_CADA || "6", cada_min: v.RECIBIR_CADA || "60",
     acceso_directo: INFO.primera_vez ? ar.puede_acceso : ar.acceso,
   };
   $("#nav").hidden = INFO.primera_vez;
