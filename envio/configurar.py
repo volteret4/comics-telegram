@@ -381,7 +381,7 @@ def montar(app, *, modo_config, tg, reiniciar, parar, con_clave):
             if datos("ruta"):
                 p = Path(datos("ruta"))
                 if not lectoras.es_copia(p.name):
-                    return jsonify({"error": "Eso no es una copia de Moon+ Reader, ReadEra ni Mihon."})
+                    return jsonify({"error": "Eso no es una copia de ninguna app lectora conocida (Moon+, ReadEra, Mihon, Kotatsu, Librera, Perfect Viewer)."})
                 crudo = p.read_bytes()
             else:
                 crudo = base64.b64decode(datos("datos") or "")

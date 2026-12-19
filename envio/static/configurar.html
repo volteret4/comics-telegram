@@ -156,8 +156,22 @@ const PASOS = {
     pintar() {
       return `<h2>¿Dónde tienes tus cómics?</h2>` +
         opcion("biblio", "carpetas", `En carpetas de este ${EQ()}`, "Una carpeta por serie con sus archivos (.cbz, .cbr, .pdf…). Lo más sencillo.") +
-        opcion("biblio", "komga", "En Komga", ANDROID() ? "Un servidor de cómics Komga en un ordenador de casa." : "Un servidor de cómics Komga, en este ordenador o en otro de casa.");
-    }},
+        opcion("biblio", "komga", "En Komga", ANDROID() ? "Un servidor de cómics Komga en un ordenador de casa." : "Un servidor de cómics Komga, en este ordenador o en otro de casa.") +
+        `<div id="sub_b" style="margin-top:22px;border-top:1px solid var(--borde);padding-top:6px"></div>`;
+    },
+    // debajo, en la misma pantalla, lo de la elegida: sus carpetas o su Komga
+    sub() { return PASOS[d.biblio === "komga" ? "komga" : "carpetas"]; },
+    montar() {
+      const pintarSub = () => {
+        const q = this.sub();
+        $("#sub_b").innerHTML = q.pintar().replace(/<h2>(.*?)<\/h2>/, "<h3>$1</h3>");
+        q.montar?.call(q);
+      };
+      document.querySelectorAll("input[name=biblio]").forEach(i => i.onchange = () => { leerCampos(); d.biblio = i.value; pintarSub(); });
+      pintarSub();
+    },
+    ok() { const q = this.sub(); return q.ok?.call(q); }
+  },
   carpetas: {
     pintar() {
       return `<h2>Tus carpetas de cómics</h2>
@@ -165,10 +179,11 @@ const PASOS = {
         <ul class="lista-c" id="lista_c"></ul><button id="anadir">+ Añadir carpeta…</button>
         ${recibe() ? `<p class="nota" style="margin-top:14px">Lo que bajes de Telegram irá a una subcarpeta «Telegram» de la biblioteca que elijas.</p>` : ""}
         ${campoSueltos()}
-        <div style="margin-top:18px"><b>Desde tus apps lectoras</b> (Moon+ Reader, ReadEra, Mihon)
-        <p class="nota">Usa la copia que exportan (Moon+: Ajustes › Copia de seguridad, un .mrstd; ReadEra: Ajustes ›
-        Copia de seguridad, un .bak; Mihon y parecidas: Más › Copia de seguridad, un .tachibk): propone sus carpetas y
-        aprovecha sus autores, sinopsis, portadas, categorías, favoritos y leídos.
+        <div style="margin-top:18px"><b>Desde tus apps lectoras</b>
+        <p class="nota">Usa la copia que exportan: Moon+ Reader (.mrstd), ReadEra (.bak), Mihon y parecidas (.tachibk),
+        Kotatsu (.bk.zip), Librera (librera-backup.zip) o Perfect Viewer (su perfectviewer.db, en la carpeta PerfectViewer).
+        Propone sus carpetas y aprovecha sus autores, sinopsis, portadas, categorías, favoritos y leídos.
+        KOReader no necesita copia: lo que guarda junto a cada libro se lee solo.
         No cambia nada en ellas ni en tus cómics.</p>
         <div class="fila-r">${ANDROID() ? `<button id="lect_buscar">Buscar copias en el móvil</button>` : ""}<button id="lect_elegir">Elegir copia…</button></div>
         <div id="lect_res"></div></div>`;
@@ -211,7 +226,7 @@ const PASOS = {
       };
       $("#lect_elegir").onclick = () => {
         const inp = document.createElement("input");
-        inp.type = "file"; inp.accept = ".mrstd,.bak,.tachibk,.gz,application/zip,application/gzip,*/*";
+        inp.type = "file"; inp.accept = ".mrstd,.bak,.tachibk,.gz,.zip,.db,application/zip,application/gzip,*/*";
         inp.onchange = async () => {
           const f = inp.files[0];
           if (!f) return;
@@ -489,7 +504,7 @@ function abrirOpcion(k) {
   $("#atras").textContent = "← Ajustes";
   $("#adelante").disabled = false;
   // la biblioteca son dos pantallas: qué tipo y luego sus carpetas o su Komga
-  $("#adelante").textContent = k === "biblio" ? "Siguiente →" : "Guardar";
+  $("#adelante").textContent = "Guardar";
   p.montar?.call(p);
   scrollTo(0, 0);
 }
@@ -505,7 +520,7 @@ function campoSueltos(komga) {
 
 function lista() {
   const l = INFO.primera_vez ? ["bienvenida"] : [];
-  l.push("que", "biblio", d.biblio === "komga" ? "komga" : "carpetas", "codigos", "sesion");
+  l.push("que", "biblio", "codigos", "sesion");
   l.push("extras");
   l.push("acceso", "datos", "final");
   return l;
@@ -539,7 +554,6 @@ $("#adelante").onclick = async () => {
     $("#adelante").disabled = false;
     if (r === false) return;
     if (r) { alert(r); return; }
-    if (abierto === "biblio") return abrirOpcion(d.biblio === "komga" ? "komga" : "carpetas");
     $("#adelante").disabled = true;
     r = await guardarTodo();
     $("#adelante").disabled = false;

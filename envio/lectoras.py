@@ -10,8 +10,15 @@ Android no deja leer los datos de otra app, pero las dos exportan copias al alma
   dibujante, sinopsis, géneros, estado, miniatura, capítulos leídos y categorías. Se emparejan con las carpetas por
   título (o por el nombre de la carpeta, en la fuente «Local»). Las miniaturas que se pueden bajar sin contraseña
   se guardan en la carpeta de datos (lectoras_portadas/).
+- Kotatsu (.bk.zip): zip con favourites, categories e history en JSON. Como Mihon: se empareja por título.
+- Perfect Viewer (perfectviewer.db, en /PerfectViewer o en su /PerfectViewer/backup): SQLite con cada archivo, su
+  carpeta, la miniatura de su portada (sirve para los .cbr) y la página leída.
+- Librera (*librera-backup.zip): zip con profile.Librera/…/app-Recent.json y app-Progress.json (lo leído).
+- KOReader: no hace falta copia. Junto a cada libro deja <libro>.sdr/metadata.<ext>.lua con título, autores,
+  sinopsis, etiquetas, porcentaje leído y estado; se lee al vuelo (koreader()).
 
-Lo leído se guarda en la carpeta de datos (lectoras.json, por app) y se usa en dos sitios:
+Lo leído se guarda en la carpeta de datos (lectoras.json, por app; las portadas, en lectoras_portadas/) y se usa
+en dos sitios:
 - el asistente propone sus carpetas como bibliotecas (carpetas());
 - carpetas.py rellena con ello autor, sinopsis, géneros y portada de una serie cuando no hay nada mejor (datos_de()).
 Nunca se escribe en las carpetas de cómics.
@@ -150,6 +157,162 @@ def _mihon(datos):
     return {"app": "Mihon", "libros": libros, "carpetas": []}
 
 
+# ---------------------------------------------------------------- Kotatsu
+def _kotatsu(z):
+    def cargar(n):
+        k = next((x for x in z.namelist() if x.rsplit("/", 1)[-1] in (n, n + ".json")), None)
+        try:
+            return json.loads(z.read(k)) if k else []
+        except ValueError:
+            return []
+    cats = {c.get("category_id", c.get("id")): c.get("title") or c.get("name") for c in cargar("categories")}
+    por_id = {}
+    for f in cargar("favourites"):
+        m = f.get("manga") or {}
+        x = por_id.setdefault(m.get("id") or f.get("manga_id"), {"m": m, "cats": [], "fav": True, "leido": None})
+        if cats.get(f.get("category_id")):
+            x["cats"].append(cats[f["category_id"]])
+    for h in cargar("history"):
+        m = h.get("manga") or {}
+        x = por_id.setdefault(m.get("id") or h.get("manga_id"), {"m": m, "cats": [], "fav": False, "leido": None})
+        x["leido"] = h.get("percent")
+    libros = []
+    for x in por_id.values():
+        m = x["m"]
+        if not m.get("title"):
+            continue
+        libros.append({"titulo": m["title"], "autor": m.get("author") or "", "dibujo": "", "sinopsis": m.get("description") or "",
+                       "generos": [t.get("title") for t in m.get("tags") or [] if isinstance(t, dict) and t.get("title")],
+                       "estado": {"ONGOING": "ONGOING", "FINISHED": "ENDED", "ABANDONED": "ABANDONED", "PAUSED": "HIATUS"}
+                       .get(str(m.get("state") or "").upper()), "miniatura": m.get("large_cover_url") or m.get("cover_url") or "",
+                       "fuente": m.get("source") or "", "url": m.get("public_url") or m.get("url") or "",
+                       "favorito": x["fav"], "por_titulo": True, "categorias": x["cats"]})
+    return {"app": "Kotatsu", "libros": libros, "carpetas": []}
+
+
+# ---------------------------------------------------------------- Perfect Viewer
+def _perfect(datos):
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "pv.db"
+        p.write_bytes(datos)
+        c = sqlite3.connect(p)
+        try:
+            filas = c.execute("select book_path, book_author, isdirectory, book_cover from bookfolder").fetchall()
+            try:
+                hist = c.execute("select relative_path, read_page, total_page from bookhistory2").fetchall()
+            except sqlite3.Error:
+                hist = []
+        except sqlite3.Error:
+            raise ValueError("no es la base de datos de Perfect Viewer (perfectviewer.db)")
+        finally:
+            c.close()
+    libros, carpetas = [], set()
+    for ruta, autor, es_dir, portada in filas:
+        if not ruta:
+            continue
+        ruta = _ruta(ruta)
+        if es_dir:
+            if not ruta.endswith(".sdr"):
+                carpetas.add(str(Path(ruta).parent))
+            continue
+        if Path(ruta).suffix.lower() not in EXT:
+            continue
+        l = {"ruta": ruta, "titulo": Path(ruta).stem, "autor": (autor or "").strip(), "sinopsis": "", "generos": [],
+             "portada": "", "favorito": False}
+        if portada and portada[:3] == b"\xff\xd8\xff":
+            l["_jpeg"] = bytes(portada)               # guardar() la escribe en lectoras_portadas/
+        libros.append(l)
+    for rel, pag, total in hist:                  # rutas relativas a una carpeta que no dice: por el final
+        l = next((x for x in libros if x["ruta"].endswith(rel or "\0")), None)
+        if l and total and pag:                   # página 0: sin abrir
+            l["progreso"] = round(100 * (pag + 1) / total, 1)
+            l["leido"] = pag + 1 >= total
+    return {"app": "Perfect Viewer", "libros": libros, "carpetas": sorted(carpetas)}
+
+
+# ---------------------------------------------------------------- Librera
+def _librera(z):
+    def cargar(fin):
+        k = next((x for x in z.namelist() if x.endswith(fin)), None)
+        try:
+            return json.loads(z.read(k)) if k else None
+        except ValueError:
+            return None
+    casa = os.environ.get("COMICS_CASA") or "/storage/emulated/0"
+    rutas = {}
+    for r in cargar("app-Recent.json") or []:
+        p = re.sub(r"^internal-storage:", casa, r.get("path") or "")
+        if p:
+            rutas[Path(p).name] = p
+    favoritos = set()
+    for k in [x for x in z.namelist() if re.search(r"app-(Favorite|Starred)\w*\.json$", x)]:
+        for r in json.loads(z.read(k)) or []:
+            p = r.get("path") if isinstance(r, dict) else None
+            if p:
+                favoritos.add(Path(p).name)
+    libros = []
+    for nombre, x in (cargar("app-Progress.json") or {}).items():
+        p = (x or {}).get("p") or 0
+        libros.append({"nombre": Path(nombre).stem, "ruta": rutas.get(nombre), "leido": p >= 0.99,
+                       "progreso": round(100 * p, 1), "favorito": nombre in favoritos, "colecciones": []})
+    for nombre, ruta in rutas.items():
+        if not any(l["ruta"] == ruta for l in libros):
+            libros.append({"nombre": Path(nombre).stem, "ruta": ruta, "leido": False, "favorito": nombre in favoritos,
+                           "colecciones": []})
+    carpetas = sorted({str(Path(l["ruta"]).parent.parent) for l in libros if l.get("ruta")
+                       and Path(l["ruta"]).suffix.lower() in COMIC})
+    return {"app": "Librera", "libros": libros, "carpetas": carpetas}
+
+
+# ---------------------------------------------------------------- KOReader (al vuelo, sin copia)
+def _lua_cadena(texto, clave):
+    """El valor de ["clave"] = "…" en un .lua de KOReader (cadenas con \\ al final de línea = salto de línea)."""
+    m = re.search(r'\["' + re.escape(clave) + r'"\]\s*=\s*"', texto)
+    if not m:
+        return ""
+    out, i = [], m.end()
+    while i < len(texto):
+        c = texto[i]
+        if c == "\\" and i + 1 < len(texto):
+            n = texto[i + 1]
+            out.append({"n": "\n", "t": "\t", "\n": "\n"}.get(n, n))
+            i += 2
+            continue
+        if c == '"':
+            break
+        out.append(c)
+        i += 1
+    return "".join(out).strip()
+
+
+_ko_cache = {}
+
+
+def koreader(ruta):
+    """Lo que KOReader sabe de un libro, de <libro>.sdr/metadata.<ext>.lua (a su lado), o None."""
+    p = Path(ruta)
+    lua = p.with_suffix(".sdr") / f"metadata{p.suffix.lower()}.lua"
+    try:
+        m = lua.stat().st_mtime
+    except OSError:
+        return None
+    if _ko_cache.get(str(lua), (None,))[0] == m:
+        return _ko_cache[str(lua)][1]
+    try:
+        t = lua.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    pct = re.search(r'\["percent_finished"\]\s*=\s*([\d.]+)', t)
+    estado = _lua_cadena(t, "status")
+    d = {"titulo": _lua_cadena(t, "title"), "autores": [a for a in _lua_cadena(t, "authors").splitlines() if a.strip()],
+         "sinopsis": re.sub(r"<[^>]+>", "", _lua_cadena(t, "description")),
+         "generos": [k for k in _lua_cadena(t, "keywords").splitlines() if k.strip()],
+         "progreso": round(100 * float(pct.group(1)), 1) if pct else None,
+         "leido": estado == "complete" or bool(pct and float(pct.group(1)) >= 0.99)}
+    _ko_cache[str(lua)] = (m, d)
+    return d
+
+
 # ---------------------------------------------------------------- ReadEra
 def _readera(z):
     docs = []
@@ -178,8 +341,15 @@ def _readera(z):
     return {"app": "ReadEra", "libros": libros, "carpetas": carpetas}
 
 
+NO_ES = "no es una copia de Moon+ Reader (.mrstd), ReadEra (.bak), Mihon (.tachibk), Kotatsu (.bk.zip), " \
+        "Librera (librera-backup.zip) ni la base de Perfect Viewer (perfectviewer.db)"
+
+
 def leer(datos):
-    """{app, libros, carpetas} de una copia de Moon+ (.mrstd), ReadEra (.bak) o Mihon y familia (.tachibk)."""
+    """{app, libros, carpetas} de una copia de Moon+ (.mrstd), ReadEra (.bak), Mihon y familia (.tachibk), Kotatsu
+    (.bk.zip), Librera (librera-backup.zip) o la base de Perfect Viewer (perfectviewer.db)."""
+    if datos[:16] == b"SQLite format 3\x00":
+        return _perfect(datos)
     if datos[:2] == b"\x1f\x8b":                     # gzip: Mihon, Kahon, TachiyomiSY…
         try:
             return _mihon(datos)
@@ -188,25 +358,31 @@ def leer(datos):
     try:
         z = zipfile.ZipFile(io.BytesIO(datos))
     except zipfile.BadZipFile:
-        raise ValueError("no es una copia de Moon+ Reader (.mrstd), ReadEra (.bak) ni Mihon (.tachibk)")
+        raise ValueError(NO_ES)
     with z:
         nombres = z.namelist()
         if any(n.endswith("_names.list") for n in nombres):
             return _moon(z)
         if any(re.fullmatch(r"docs_\d+\.json", n) for n in nombres) or "meta.json" in nombres:
             return _readera(z)
-    raise ValueError("no es una copia de Moon+ Reader (.mrstd), ReadEra (.bak) ni Mihon (.tachibk)")
+        if any("profile.Librera" in n for n in nombres):
+            return _librera(z)
+        if any(n.rsplit("/", 1)[-1] in ("favourites", "favourites.json", "history", "history.json") for n in nombres):
+            return _kotatsu(z)
+    raise ValueError(NO_ES)
 
 
 def es_copia(nombre):
     n = nombre.lower()
-    return n.endswith((".mrstd", ".tachibk", ".proto.gz")) or (n.startswith("readera") and n.endswith(".bak"))
+    return n.endswith((".mrstd", ".tachibk", ".proto.gz", ".bk.zip", "librera-backup.zip")) or n == "perfectviewer.db" \
+        or (n.startswith("readera") and n.endswith(".bak")) or (n.startswith("kotatsu") and n.endswith(".zip"))
 
 
 def app_de(nombre):
     n = nombre.lower()
     return "Moon+ Reader" if n.endswith(".mrstd") else "ReadEra" if n.endswith(".bak") else \
-        "Kahon" if "kahon" in n else "Mihon"
+        "Perfect Viewer" if n.endswith(".db") else "Librera" if "librera" in n else \
+        "Kotatsu" if n.endswith(".zip") else "Kahon" if "kahon" in n else "Mihon"
 
 
 def buscar_copias(raiz, max_dirs=20000):
@@ -216,7 +392,7 @@ def buscar_copias(raiz, max_dirs=20000):
         n += 1
         if n > max_dirs:
             break
-        dirs[:] = [d for d in dirs if not d.startswith(".") and d != "Android"]
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d != "Android" and not d.endswith(".sdr")]
         if carpeta.count(os.sep) - str(raiz).count(os.sep) >= 6:
             dirs[:] = []
         for a in archivos:
@@ -255,6 +431,13 @@ class Lectoras:
         leido = dict(leido, app=app)
         d = dict(self.todo())
         d[app] = leido | {"importado": time.strftime("%Y-%m-%d %H:%M")}
+        jpegs = [l for l in leido["libros"] if l.get("_jpeg")]    # miniaturas que trae la copia (Perfect Viewer)
+        if jpegs:
+            self.carpeta_portadas().mkdir(parents=True, exist_ok=True)
+            for l in jpegs:
+                q = self._miniatura(app + ":" + l["ruta"])
+                q.write_bytes(l.pop("_jpeg"))
+                l["portada"] = str(q)
         tmp = self.archivo.with_suffix(".tmp")
         tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
         tmp.replace(self.archivo)
@@ -297,9 +480,10 @@ class Lectoras:
         claves = {_norma(titulo), _norma(carpeta)} - {""}
         out = {"autores": [], "dibujo": [], "sinopsis": "", "generos": [], "portada": None, "leidos": 0,
                "favorito": False, "colecciones": [], "estado": None, "todo_leido": False}
+        leidos = set()                                   # por archivo: dos apps que lo marcan cuentan una vez
         for app, x in self.todo().items():
             for l in x.get("libros") or []:
-                if "capitulos" in l:                       # Mihon y familia
+                if "capitulos" in l or l.get("por_titulo"):     # Mihon y familia, Kotatsu
                     if _norma(l.get("titulo")) not in claves:
                         continue
                     for k, campo in (("autor", "autores"), ("dibujo", "dibujo")):
@@ -316,7 +500,9 @@ class Lectoras:
                     if not out["portada"] and p and p.is_file():
                         out["portada"] = str(p)
                     continue
-                if l.get("ruta") in rutas:
+                if l.get("ruta") in rutas and "sinopsis" in l:     # Moon+, Perfect Viewer
+                    if l.get("leido"):
+                        leidos.add(Path(l["ruta"]).stem.casefold())
                     if l.get("autor") and l["autor"] not in out["autores"]:
                         out["autores"].append(l["autor"])
                     out["sinopsis"] = out["sinopsis"] or l.get("sinopsis") or ""
@@ -324,8 +510,19 @@ class Lectoras:
                     if not out["portada"] and l.get("portada") and Path(l["portada"]).is_file():
                         out["portada"] = l["portada"]
                     out["favorito"] |= bool(l.get("favorito"))
-                elif l.get("nombre") and l["nombre"].casefold() in nombres:
-                    out["leidos"] += bool(l.get("leido"))
+                elif l.get("ruta") in rutas or (l.get("nombre") and l["nombre"].casefold() in nombres):   # ReadEra, Librera
+                    if l.get("leido"):
+                        leidos.add((l.get("nombre") or Path(l["ruta"]).stem).casefold())
                     out["favorito"] |= bool(l.get("favorito"))
                     out["colecciones"] += [c for c in l.get("colecciones") or [] if c not in out["colecciones"]]
+        for r in sorted(rutas):                          # KOReader: junto a cada archivo, sin importar nada
+            k = koreader(r)
+            if not k:
+                continue
+            out["autores"] += [a for a in k["autores"] if a not in out["autores"]]
+            out["sinopsis"] = out["sinopsis"] or k["sinopsis"]
+            out["generos"] += [g for g in k["generos"] if g not in out["generos"]]
+            if k["leido"]:
+                leidos.add(Path(r).stem.casefold())
+        out["leidos"] = len(leidos)
         return out
