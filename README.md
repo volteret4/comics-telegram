@@ -4,6 +4,8 @@ Web pequeña que funciona en tu propio ordenador (Windows, Linux o Mac) y une tu
 Telegram usando tu cuenta (no un bot). La biblioteca puede estar en [Komga](https://komga.org) o simplemente en
 carpetas, una por serie.
 
+**[Instalación](#instalación)** · **[Uso](#uso)** · [Documentación](https://volteret4.github.io/docs/proyectos/comics-telegram/)
+
 - **Comic → Telegram** (pestaña *Enviar*): manda una serie a un grupo, canal o tema de Telegram, con una foto,
   un pie (guion, dibujo, título, año y sinopsis) y los archivos de 10 en 10. Marca lo ya enviado.
 - **Telegram → Comic** (pestaña *Recibir*): lee los canales y grupos que elijas, junta cada portada con sus archivos
@@ -39,6 +41,26 @@ No hace falta que el ordenador esté siempre encendido: al arrancar la web lee l
 
 **Tutorial paso a paso (Windows o Linux|Mac), adaptado a tu biblioteca y a lo que quieras instalar, o solo los comandos para copiar:
 https://volteret4.github.io/comics-telegram/**
+
+## Instalación
+
+Lo más cómodo es el [tutorial paso a paso](https://volteret4.github.io/comics-telegram/), que se adapta a tu sistema. En Windows hay un [instalador](#instalador-fácil-para-windows) y en Android, una [app](#app-de-android). En Linux o Mac, con Python 3.10 o más nuevo:
+
+```bash
+git clone https://github.com/volteret4/comics-telegram.git && cd comics-telegram
+```
+
+```bash
+./instalar.sh
+```
+
+```bash
+.venv/bin/python abrir.py
+```
+
+## Uso
+
+Se abre en <http://localhost:8796>. La primera vez, el [asistente](#asistente-en-el-navegador) pide tu biblioteca y tu cuenta de Telegram. Después, **Enviar** manda una serie a un grupo o canal, **Recibir** descarga lo que llega a los canales que elijas y **Cola** enseña lo que está en marcha. Todo se cambia en **Ajustes**.
 
 ## Instalador fácil para Windows
 
