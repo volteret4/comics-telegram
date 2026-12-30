@@ -33,6 +33,7 @@ filtros, y un panel con los detalles al pulsar una.
 import asyncio
 import base64
 import concurrent.futures
+import datetime
 import hmac
 import io
 import json
@@ -62,6 +63,7 @@ MAX_PIE = 1024          # límite de Telegram para el pie de una foto (sin Premi
 ALBUM = 10              # máximo de archivos por álbum
 PAUSA = int(os.environ.get("ENVIO_PAUSA") or "20")   # segundos entre paquetes
 VOLUMEN = re.compile(r"\bvol(?:umen|ume)?\b\.?\s*0*(\d+)", re.I)
+TOMO = re.compile(r"(?<![^\W\d_])tomo[\s._-]*0*(\d+)", re.I)      # solo si la serie también tiene «Volumen N»
 
 
 config.cargar()
@@ -124,7 +126,10 @@ def komga(ruta, **params):
         return CAR.api(ruta, **params)
     r = http.get(f"{KOMGA}/api/v1/{ruta}", params=params, timeout=60)
     r.raise_for_status()
-    return r.json()
+    d = r.json()
+    if isinstance(d, dict) and "content" in d:      # lo que ya no está en disco sigue en la papelera de Komga
+        d["content"] = [x for x in d["content"] if not x.get("deleted")]
+    return d
 
 
 _bibliotecas = {}
@@ -301,7 +306,8 @@ def reenganchar(ids):
     with _enganche["cerrojo"]:
         if ids == _enganche["ids"]:
             return
-        todos = komga("books", unpaged="true")["content"]
+        # sin los de series borradas: tienen el mismo hash que los que se movieron a otra carpeta
+        todos = [b for b in komga("books", unpaged="true")["content"] if b["seriesId"] in ids]
         por_hash = {b["fileHash"]: b for b in todos if b.get("fileHash")}
         por_id = {b["id"]: b for b in todos}
         de_serie = {}
@@ -784,9 +790,18 @@ def serie(sid):
     crudos = komga(f"series/{sid}/books", unpaged="true")["content"]
     libros = sorted((libro(b) for b in crudos),
                     key=lambda b: orden_natural(b["nombre"]))     # el número de Komga a veces está mal (Saga 1-3)
+    if any(b["volumen"] is not None for b in libros):       # «Volumen 1»… «Volumen 5», «Tomo 6»: la misma cuenta
+        for b in libros:
+            if b["volumen"] is None and (t := TOMO.search(b["nombre"])):
+                b["volumen"] = int(t.group(1))
     bm = s.get("booksMetadata") or {}
     # Un one-shot guarda la sinopsis en su libro; una serie sin la suya enseña la de sus libros.
     m = crudos[0]["metadata"] if s.get("oneshot") and crudos else s["metadata"]
+    if not CAR:      # Komga tarda en rehacer el resumen de la serie tras un cambio: se saca de sus libros
+        ms = [b["metadata"] for b in crudos]
+        bm = {**bm, "authors": [a for x in ms for a in x.get("authors") or []],
+              "releaseDate": min((x["releaseDate"] for x in ms if x.get("releaseDate")), default=None)}
+        s = {**s, "booksMetadata": bm}
     return jsonify({**resumen_serie(s), "sinopsis": m.get("summary") or bm.get("summary") or "",
                     "sinopsis_bloqueada": m.get("summaryLock", False),
                     "guion": autores(bm.get("authors"), "writer"),
@@ -821,6 +836,108 @@ def guardar_sinopsis(sid):
     r = http.patch(f"{KOMGA}/api/v1/{ruta}/metadata", json={"summary": texto, "summaryLock": True}, timeout=30)
     r.raise_for_status()
     return jsonify({"ok": True})
+
+
+def fecha_iso(t):
+    """«1987», «1987-03», «1987-03-15» o «15/03/1987» -> «1987-03-15» (lo que falte, 01); None si está vacía."""
+    t = (t or "").strip()
+    if not t:
+        return None
+    m = re.fullmatch(r"(\d{4})(?:[-/](\d{1,2})(?:[-/](\d{1,2}))?)?", t)
+    partes = m.groups() if m else None
+    if not m:
+        m = re.fullmatch(r"(?:(\d{1,2})[-/])?(\d{1,2})[-/](\d{4})", t)
+        partes = m.groups()[::-1] if m else None
+    try:
+        return datetime.date(*(int(x or 1) for x in partes)).isoformat()
+    except (TypeError, ValueError):
+        raise ValueError(f"fecha no válida: «{t}» (vale 1987, 1987-03 o 1987-03-15)") from None
+
+
+def repartir_autores(libros, roles, nuevos):
+    """Autores nuevos de cada libro (id -> lista completa) al cambiar en la serie los de `roles` por `nuevos`.
+    Si todos los libros llevan los mismos, se ponen los nuevos tal cual. Si cada uno lleva los suyos, solo se
+    toca la diferencia: el que se quita desaparece de donde estaba y ahí entra el que lo sustituye (o en
+    todos, si no se quita ninguno). Los demás roles (color, rotulación…) no se tocan."""
+    de = {b["id"]: autores(b["metadata"].get("authors"), *roles) for b in libros}
+    distintos = {tuple(sorted(v)) for v in de.values() if v}
+    antes = {n for v in de.values() for n in v}
+    quitados, puestos = antes - set(nuevos), [n for n in nuevos if n not in antes]
+    out = {}
+    for b in libros:
+        suyos = de[b["id"]]
+        if len(distintos) <= 1:
+            quedan = nuevos
+        else:
+            quedan = [n for n in suyos if n not in quitados]
+            if not suyos or not quitados or quitados & set(suyos):
+                quedan = quedan + puestos
+        if quedan == suyos:
+            continue
+        actuales = b["metadata"].get("authors") or []
+        lista = [a for a in actuales if a["role"] not in roles]
+        for n in quedan:
+            lista += [a for a in actuales if a["role"] in roles and a["name"] == n] or [{"name": n, "role": roles[0]}]
+        out[b["id"]] = [{"name": a["name"], "role": a["role"]} for a in lista]
+    return out
+
+
+def datos_a_komga(sid, c):
+    """Título y editorial van a la serie; autores y fecha, a los libros (es donde los guarda Komga). Todo queda
+    bloqueado para que un escaneo no lo pise."""
+    s = komga(f"series/{sid}")
+    libros = sorted(komga(f"series/{sid}/books", unpaged="true")["content"],
+                    key=lambda b: orden_natural(Path(b["url"]).name))
+    de_serie, de_libro = {}, {b["id"]: {} for b in libros}
+    if "titulo" in c:
+        de_serie.update(title=c["titulo"], titleLock=True)
+        if not s["metadata"].get("titleSortLock"):
+            de_serie["titleSort"] = c["titulo"]
+        if s.get("oneshot") and libros:
+            de_libro[libros[0]["id"]].update(title=c["titulo"], titleLock=True)
+    if "editorial" in c:
+        de_serie.update(publisher=c["editorial"], publisherLock=True)
+    for campo, roles in (("guion", ("writer",)), ("dibujo", ("penciller", "artist"))):
+        if campo in c:
+            for bid, lista in repartir_autores(libros, roles, c[campo]).items():
+                de_libro[bid].update(authors=lista, authorsLock=True)
+                next(b for b in libros if b["id"] == bid)["metadata"]["authors"] = lista   # para el campo siguiente
+    aviso = ""
+    if "fecha" in c and libros:
+        # La de la serie es la más antigua de sus libros: se cambia en ese libro, o en el primero si no hay ninguna
+        con = [b for b in libros if b["metadata"].get("releaseDate")]
+        b = min(con, key=lambda b: b["metadata"]["releaseDate"]) if con else libros[0]
+        de_libro[b["id"]].update(releaseDate=c["fecha"], releaseDateLock=True)
+        otras = [x["metadata"]["releaseDate"] for x in con if x is not b]
+        if otras and (not c["fecha"] or min(otras) < c["fecha"]):
+            aviso = f"La fecha se ha cambiado en «{Path(b['url']).name}», pero otro libro lleva {min(otras)}, que es más antigua."
+    for ruta, d in [(f"series/{sid}", de_serie)] + [(f"books/{k}", v) for k, v in de_libro.items()]:
+        if d:
+            http.patch(f"{KOMGA}/api/v1/{ruta}/metadata", json=d, timeout=30).raise_for_status()
+    return aviso
+
+
+@app.post("/api/series/<sid>/campos")
+def guardar_campos(sid):
+    """Corrige título, guion, dibujo, editorial y fecha en Komga (o en la carpeta). Solo toca los campos que vengan."""
+    p = request.get_json(force=True)
+    c = {k: str(p[k] or "").strip() for k in ("titulo", "editorial") if k in p}
+    c |= {k: list(dict.fromkeys(n.strip() for n in p[k] or [] if n.strip())) for k in ("guion", "dibujo") if k in p}
+    if "titulo" in c and not c["titulo"]:
+        return jsonify({"error": "el título no puede quedar vacío"}), 400
+    try:
+        if "fecha" in p:
+            c["fecha"] = fecha_iso(p["fecha"])
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    if CAR:
+        CAR.poner_campos(sid, c)
+        return jsonify({"ok": True, "aviso": ""})
+    try:
+        aviso = datos_a_komga(sid, c)
+    except requests.RequestException as e:
+        return jsonify({"error": f"Komga: {e}"}), 502
+    return jsonify({"ok": True, "aviso": aviso})
 
 
 def _metadatos():

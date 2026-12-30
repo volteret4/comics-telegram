@@ -121,6 +121,9 @@ nav.paginas a.ico::before { content:""; display:inline-block; width:20px; height
 .filtros { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; align-items:end; }
 .filtros label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--mute); }
 .filtros select { width:100%; font-size:14px; }
+.datos { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.datos label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--mute); }
+.datos input { font-size:15px; } .datos .ancho { grid-column:1 / -1; }
 .chips { display:flex; gap:4px; flex-wrap:wrap; margin:6px 0; }
 [hidden] { display:none !important; }
 
@@ -138,6 +141,7 @@ nav.paginas a.ico::before { content:""; display:inline-block; width:20px; height
   body.ficha nav.paginas { display:none; }
   .cab { gap:12px; } .cab img { width:96px; flex:none; } .cab h2 { font-size:19px; } .cab .mute { font-size:13px; }
   .libros { columns:1; }
+  .datos { grid-template-columns:1fr; }
   .serie { padding:10px 10px; }
   button, select { min-height:38px; }
 }

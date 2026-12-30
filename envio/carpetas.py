@@ -221,8 +221,12 @@ class Carpetas:
         primero = idx["libros"][s["libros"][0]]
         if Path(primero["url"]).suffix.lower() in (".cbz", ".zip"):
             ci = self._comicinfo(primero["url"])
-        autores = [{"name": n, "role": "writer"} for n in f.get("guion") or []] + \
-                  [{"name": n, "role": "penciller"} for n in f.get("dibujo") or []]
+        autores = self._autores_ci(ci) or [{"name": n, "role": "writer"} for n in le.get("autores") or []] + \
+            [{"name": n, "role": "penciller"} for n in le.get("dibujo") or []]
+        for campo, rol in (("dibujo", "penciller"), ("guion", "writer")):     # la ficha manda sobre el ComicInfo.xml
+            if f.get(campo):
+                autores = [{"name": n, "role": rol} for n in f[campo]] + [a for a in autores if a["role"] != rol]
+        titulo = f.get("titulo") or s["nombre"]
         fecha = f.get("fecha") or (f"{my['year']}-01-01" if str(my.get("year") or "").isdigit() else None) or \
             self._fecha_ci(ci)
         if fecha and re.fullmatch(r"\d{4}", fecha):
@@ -238,16 +242,13 @@ class Carpetas:
             [c for c in le.get("colecciones") or [] if c not in (f.get("etiquetas") or [])]
         return {"id": s["id"], "libraryId": s["libraryId"], "url": s["url"], "name": s["nombre"],
                 "booksCount": len(s["libros"]), "oneshot": s["oneshot"],
-                "metadata": {"title": s["nombre"], "titleSort": s["nombre"], "summary": resumen,
+                "metadata": {"title": titulo, "titleSort": titulo, "summary": resumen,
                              "summaryLock": bool(f.get("sinopsis_bloqueada")),
                              "genres": [g.lower() for g in generos], "tags": [t.lower() for t in etiquetas],
                              "ageRating": f.get("edad"), "publisher": f.get("editorial") or my.get("publisher") or ci.get("Publisher") or "",
                              "totalBookCount": f.get("total") or my.get("total_issues"), "status": estado,
                              "links": f.get("enlaces") or []},
-                "booksMetadata": {"authors": autores or self._autores_ci(ci)
-                                  or [{"name": n, "role": "writer"} for n in le.get("autores") or []]
-                                  + [{"name": n, "role": "penciller"} for n in le.get("dibujo") or []],
-                                  "releaseDate": fecha, "summary": resumen}}
+                "booksMetadata": {"authors": autores, "releaseDate": fecha, "summary": resumen}}
 
     def _libro_komga(self, b, con_ci=False):
         ci = self._comicinfo(b["url"]) if con_ci and Path(b["url"]).suffix.lower() in (".cbz", ".zip") else {}
@@ -287,7 +288,7 @@ class Carpetas:
         if partes == ["series"]:
             q = norma(params.get("search") or "")
             todas = [self._serie_komga(s, idx) for s in idx["series"].values()
-                     if not q or q in norma(s["nombre"])]
+                     if not q or q in norma(s["nombre"]) or q in norma(self.ficha(s).get("titulo") or "")]
             todas.sort(key=lambda s: orden_natural(s["metadata"]["titleSort"]))
             return {"content": todas, "totalElements": len(todas)}
         if partes == ["books"]:
@@ -432,15 +433,27 @@ class Carpetas:
         self._poner_mylar(s, {"publisher": d.get("editorial"), "year": int(d["anyo"]) if str(d.get("anyo") or "").isdigit() else None,
                               "description_text": d.get("sinopsis") or None})
 
-    def _poner_mylar(self, s, campos):
-        """series.json (Mylar, el que lee Komga) de la carpeta: solo rellena lo que falte, salvo la sinopsis."""
+    def poner_campos(self, sid, campos):
+        """Lo corregido a mano (titulo, guion, dibujo, editorial, fecha; solo los que vengan) a la ficha y a series.json."""
+        s = self.indice()["series"].get(sid)
+        if not s:
+            raise no_encontrado("esa serie")
+        f = self.ficha(s)
+        f.update(campos)
+        self._guardar_ficha(s, f)
+        fecha = campos.get("fecha") or ""
+        self._poner_mylar(s, {"name": campos.get("titulo"), "publisher": campos.get("editorial"),
+                              "year": int(fecha[:4]) if fecha else None}, pisar=("name", "publisher", "year"))
+
+    def _poner_mylar(self, s, campos, pisar=("description_text",)):
+        """series.json (Mylar, el que lee Komga) de la carpeta: solo rellena lo que falte, salvo lo de `pisar`."""
         if s["oneshot"]:
             return
         p = Path(s["carpeta"]) / "series.json"
         d = self._leer_json(p) or {"version": "1.0.2", "metadata": {"type": "comicSeries", "name": s["nombre"]}}
         m = d.setdefault("metadata", {})
         for k, v in campos.items():
-            if v not in (None, "", []) and (k == "description_text" or m.get(k) in (None, "", [])):
+            if v not in (None, "", []) and (k in pisar or m.get(k) in (None, "", [])):
                 m[k] = v
         p.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
 

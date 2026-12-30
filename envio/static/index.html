@@ -169,9 +169,9 @@ function plegable(nombre, titulo) {
 function pintar() {
   $("#detalle").innerHTML = `
     <div class="cab"><img src="/api/portada/serie/${S.id}${S.portadaV ? "?v=" + S.portadaV : ""}" alt="">
-      <div><h2>${esc(S.titulo)}</h2><div class="mute">${esc(S.biblioteca)} · ${esc(S.ruta)} · ${S.libros} libros</div>
-      <div class="mute">Guion: ${esc(S.guion.join(", ") || "—")} · Dibujo: ${esc(S.dibujo.join(", ") || "—")} · ${esc(S.fecha || "sin fecha")}</div>
-      <div class="mute">${[S.m.editorial, S.m.estado, S.m.total && S.m.total + " en total"].filter(Boolean).map(esc).join(" · ")}</div>
+      <div><h2 id="cab_titulo"></h2><div class="mute">${esc(S.biblioteca)} · ${esc(S.ruta)} · ${S.libros} libros</div>
+      <div class="mute" id="cab_autores"></div>
+      <div class="mute" id="cab_editorial"></div>
       <div class="chips">${chipsFicha(S.m)}</div>
       <div class="fila"><span id="marca_txt" class="enviado"></span><button id="marca"></button>
         <button id="buscar_datos" title="Open Library, Google Books, AniList y ComicVine">Buscar datos y portada</button></div></div></div>
@@ -181,6 +181,16 @@ function pintar() {
       <div class="fila"><button id="guardar_sinopsis">Guardar en Komga</button>
       <span class="mute" id="sinopsis_msg">${S.sinopsis_bloqueada ? "Corregida a mano (bloqueada en Komga)." : "Se usa en el pie de la foto; corrígela aquí si no vale."}</span></div>
     </section>` : ""}
+    <section>${plegable("datos", "Datos de la serie")}
+      <div class="datos">
+        <label class="ancho">Título<input type="text" id="d_titulo"></label>
+        <label>Escritor<input type="text" id="d_guion" placeholder="Varios, separados por comas"></label>
+        <label>Dibujante<input type="text" id="d_dibujo" placeholder="Varios, separados por comas"></label>
+        <label>Editorial<input type="text" id="d_editorial"></label>
+        <label>Fecha de lanzamiento<input type="text" id="d_fecha" placeholder="1987 o 1987-03-15"></label></div>
+      <div class="fila"><button id="guardar_datos">${KOMGA() ? "Guardar en Komga" : "Guardar en la carpeta"}</button>
+      <span class="mute" id="datos_msg">Lo que escribas pasa también al pie de la foto.</span></div>
+    </details></section>
     <section>${plegable("pie", KOMGA() ? "Foto de la serie" : "Pie de foto")}
       <textarea id="pie" rows="9"></textarea>
       <div class="fila"><span class="cuenta" id="cuenta"></span>
@@ -196,6 +206,9 @@ function pintar() {
     </details></section>`;
   document.querySelectorAll("#detalle details[data-pliegue]").forEach(d => d.ontoggle = () =>
     localStorage.setItem("pliegue_" + d.dataset.pliegue, d.open ? "1" : "0"));
+  pintarCabecera(); ponerDatos();
+  document.querySelectorAll(".datos input").forEach(e => e.oninput = datosAlPie);
+  $("#guardar_datos").onclick = guardarDatos;
   if ($("#sinopsis")) $("#sinopsis").oninput = () => { if (!S.pieEditado) { $("#pie").value = pie(); contar(); } };
   $("#pie").value = pie(); contar();
   $("#pie").oninput = () => { S.pieEditado = true; contar(); };
@@ -207,6 +220,57 @@ function pintar() {
   $("#guardar_sel").onclick = guardarSeleccion;
   $("#enviar_todo").onclick = () => enviar(grupos(), true, $("#enviar_todo"));
   pintarGrupos();
+}
+
+function pintarCabecera() {
+  $("#cab_titulo").textContent = S.titulo;
+  $("#cab_autores").textContent = `Guion: ${S.guion.join(", ") || "—"} · Dibujo: ${S.dibujo.join(", ") || "—"} · ${S.fecha || "sin fecha"}`;
+  $("#cab_editorial").textContent = [S.m.editorial, S.m.estado, S.m.total && S.m.total + " en total"].filter(Boolean).join(" · ");
+}
+
+// ---------------------------------------------------------------- datos (título, autores, editorial, fecha)
+// Con comas, salvo que un nombre ya lleve una («Browne, Anthony»): entonces, con punto y coma
+const juntar = ns => ns.some(n => n.includes(",")) ? ns.join("; ") + (ns.length === 1 ? ";" : "") : ns.join(", ");
+const separar = t => t.split(t.includes(";") ? ";" : ",").map(n => n.trim()).filter(Boolean);
+const CAMPOS = ["titulo", "guion", "dibujo", "editorial", "fecha"];
+
+function ponerDatos() {   // de la serie a los campos; S.puesto = lo que había, para guardar solo lo que cambie
+  const de = k => S[k].length ? S[k] : unicos(S.libros_lista.map(b => b[k]));
+  const fecha = S.fecha || S.libros_lista.map(b => b.fecha).filter(Boolean).sort()[0] || "";
+  S.puesto = {titulo: S.titulo, guion: juntar(de("guion")), dibujo: juntar(de("dibujo")),
+              editorial: S.m.editorial || "", fecha: fecha.replace(/-01-01$/, "")};
+  CAMPOS.forEach(k => $("#d_" + k).value = S.puesto[k]);
+}
+
+function datosAlPie() {   // si el pie está retocado a mano, solo se cambian sus líneas de datos
+  const p = $("#pie");
+  if (!S.pieEditado) p.value = pie();
+  else for (const l of cabecera()) {
+    const pre = l.slice(0, l.indexOf(":") + 1);
+    p.value = p.value.split("\n").map(x => x.startsWith(pre) ? l : x).join("\n");
+  }
+  contar();
+}
+
+async function guardarDatos() {
+  const m = $("#datos_msg"), b = $("#guardar_datos"), serie = S, c = {};
+  for (const k of CAMPOS) {
+    const v = $("#d_" + k).value.trim();
+    if (v !== S.puesto[k]) c[k] = k === "guion" || k === "dibujo" ? separar(v) : v;
+  }
+  if (!Object.keys(c).length) { m.textContent = "No has cambiado nada."; return; }
+  b.disabled = true; m.textContent = "Guardando…";
+  try {
+    const r = await api(`/api/series/${serie.id}/campos`, {method: "POST", body: JSON.stringify(c)});
+    const d = await api("/api/series/" + serie.id);
+    for (const k of ["titulo", "guion", "dibujo", "fecha", "m", "libros_lista"]) serie[k] = d[k];
+    const s = LISTA.find(x => x.id === serie.id);
+    if (s) { s.titulo = d.titulo; Object.assign(s.m, d.m); pintarLista(); }
+    if (S !== serie) return;           // se abrió otra mientras tanto
+    pintarCabecera(); ponerDatos(); datosAlPie();
+    m.textContent = (KOMGA() ? "Guardado y bloqueado en Komga." : "Guardado en la carpeta (.ficha.json y series.json).") + (r.aviso ? " " + r.aviso : "");
+  } catch (e) { if (S === serie) m.textContent = "Error: " + e.message; }
+  finally { b.disabled = false; }
 }
 
 // Volúmenes: solo si los nombres dan más de un «Volumen N» distinto
@@ -260,11 +324,11 @@ function pintarGrupos() {
 
 // «Paco Roca - El faro» / «Roca, Paco - El faro» -> «El faro» (el autor ya va en su línea)
 const palabras = t => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").match(/[a-z0-9]+/g) || [];
-function tituloLimpio(autores) {
-  const partes = S.titulo.split(" - ");
-  if (partes.length < 2) return S.titulo;
+function tituloLimpio(titulo, autores) {
+  const partes = titulo.split(" - ");
+  if (partes.length < 2) return titulo;
   const nombres = new Set(autores.flatMap(palabras)), pre = palabras(partes[0]);
-  return pre.length && pre.every(w => nombres.has(w)) ? partes.slice(1).join(" - ").trim() : S.titulo;
+  return pre.length && pre.every(w => nombres.has(w)) ? partes.slice(1).join(" - ").trim() : titulo;
 }
 
 function unicos(listas) { return [...new Set(listas.flat())]; }
@@ -275,15 +339,16 @@ function recortar(txt, max) {
   return p > max * 0.5 ? corte.slice(0, p + 1) : corte.slice(0, corte.lastIndexOf(" ")) + "…";
 }
 
+function cabecera() {   // las líneas de datos del pie, según lo escrito en los campos
+  const guion = separar($("#d_guion").value), dibujo = separar($("#d_dibujo").value);
+  return [`✏️Escritor: ${guion.join(", ")}`,
+          `🎨Dibujante: ${dibujo.join(", ")}`,
+          `📚Título: ${tituloLimpio($("#d_titulo").value.trim(), guion)}`,
+          `📅Fecha de lanzamiento: ${($("#d_fecha").value.match(/\d{4}/) || [""])[0]}`];
+}
+
 function pie() {
-  const libros = S.libros_lista;
-  const guion = unicos(libros.map(b => b.guion)), dibujo = unicos(libros.map(b => b.dibujo));
-  const fechas = libros.map(b => b.fecha).filter(Boolean).sort();
-  const anio = (fechas[0] || S.fecha || "").slice(0, 4);
-  const cab = [`✏️Escritor: ${(S.guion.length ? S.guion : guion).join(", ")}`,
-               `🎨Dibujante: ${(S.dibujo.length ? S.dibujo : dibujo).join(", ")}`,
-               `📚Título: ${tituloLimpio([...guion, ...S.guion])}`,
-               `📅Fecha de lanzamiento: ${anio}`].join("\n");
+  const libros = S.libros_lista, cab = cabecera().join("\n");
   const sin = (($("#sinopsis") ? $("#sinopsis").value : S.sinopsis || "").trim() || (libros.length === 1 ? libros[0].sinopsis : "")).replace(/\s+\n/g, "\n");
   return sin ? cab + "\n\n" + recortar(sin, Math.min(BREVE, MAX_PIE - cab.length - 2)) : cab;
 }
